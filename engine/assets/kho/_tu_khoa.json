@@ -3610,5 +3610,12 @@
    "giấy"
   ],
   "may_ve": 1
+ },
+ "ve_micro": {
+  "ten": "micro",
+  "tu_khoa": [
+   "micro"
+  ],
+  "may_ve": 1
  }
 }
