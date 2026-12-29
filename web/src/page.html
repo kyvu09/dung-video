@@ -201,7 +201,7 @@
 
     <div class="card">
       <h2><span>2</span>Dán kịch bản và kiểm tra</h2>
-      <p class="muted">Mỗi Ô cách nhau 1 dòng trống. Dòng đầu là chữ viết lên bảng: <b>chữ to | chữ nhỏ</b>. Các dòng sau là lời đọc. Đánh số ý bằng "1. ", "2. ". Ô cuối thêm <b>@logo</b>.</p>
+      <p class="muted">Mỗi Ô cách nhau 1 dòng trống. Dòng đầu là chữ viết lên bảng: <b>chữ to | chữ nhỏ</b>. Các dòng sau là lời đọc. Đánh số ý bằng "1. ", "2. ".</p>
       <p class="row"><button class="chip" onclick="useSample()">Dùng kịch bản mẫu</button> <button class="chip" onclick="useSampleSchool()">Mẫu giới thiệu trường</button></p>
       <textarea id="script" spellcheck="false" oninput="preview()"></textarea>
       <div class="stat" id="stat"></div>
@@ -247,7 +247,7 @@
         <p><button class="btn ghost" type="button" id="nhacUp" onclick="nhacUpload()">Tải nhạc lên</button> <span id="nhacMsg" class="muted"></span></p>
       </details>
       <label>Tô màu hình</label>
-      <div class="tabs3"><button class="chip on" id="mauIt" type="button" onclick="mauSet('it')">2 ô điểm nhấn</button><button class="chip" id="mauHet" type="button" onclick="mauSet('het')">Tất cả các ô</button></div>
+      <div class="tabs3"><button class="chip" id="mauIt" type="button" onclick="mauSet('it')">2 ô điểm nhấn</button><button class="chip on" id="mauHet" type="button" onclick="mauSet('het')">Tất cả các ô</button></div>
       <label>Hotline/Liên hệ hiện ở ô cuối video và trong bài đăng (để trống nếu không cần)</label>
       <input type="text" id="phone" placeholder="VD: Hotline/Zalo: 09xx xxx xxx" onchange="localStorage.setItem('hdvt_contact', this.value)">
       <label style="display:flex;gap:10px;align-items:flex-start;color:#333;font-size:15px;margin-top:12px"><input type="checkbox" id="cta" checked onchange="localStorage.setItem('hdvt_cta', this.checked ? '1' : '0')" style="width:auto"> Cuối video: hiện lần lượt 4 biểu tượng tim · lưu · chia sẻ · theo dõi kèm tiếng "tách", và đọc câu "Thả tim, lưu video và theo dõi kênh…" nếu kịch bản chưa có</label>
@@ -789,7 +789,7 @@ function preview() {
   const words = blocks.reduce((n, b) => n + b.say.split(/\s+/).filter(Boolean).length, 0);
   const sec = Math.round(words / 4.2 + blocks.length * 0.35 + 4);
   $('stat').innerHTML = blocks.length ? `<b>${blocks.length} Ô</b> · khoảng <b>${sec < 60 ? sec + ' giây' : Math.floor(sec / 60) + ' phút ' + (sec % 60) + ' giây'}</b>` +
-    (d.title ? ` · ${d.title}` : '') + (d.school ? ` · trường <b>${escH(d.school)}</b>` : '') + (blocks.some(b => b.cta) ? '' : ' · <span class="muted">chưa có Ô kết @logo, máy sẽ tự thêm</span>') : '';
+    (d.title ? ` · ${d.title}` : '') + (d.school ? ` · trường <b>${escH(d.school)}</b>` : '') : '';
   const target = lenSeconds();
   let lenWarn = '';
   if (blocks.length >= 2 && Math.abs(sec - target) > Math.max(10, target * 0.2)) {
@@ -816,12 +816,12 @@ function preview() {
       <div class="say" style="color:var(--ink)">${b.items.map((t, j) => (b.kind === 'sosanh' && j === 0 ? '<b>' + escH(t) + '</b>' : (b.kind === 'cacbuoc' ? (b.kind === 'sosanh' ? j : j + 1) + '. ' : b.kind === 'danhsach' ? '☑ ' : '• ') + escH(t))).join('<br>')}</div>
       <div class="say">🔊 ${escH(b.say)}</div><button class="btn ghost" style="margin:8px 0 2px" onclick="moCanh(${i})">Sửa Ô này</button></div></div>`;
     }
-    const img = b.cta ? null : pick(b, used, d.school); used.push(img);
-    const thieu = img && !img.startsWith('truong/') && (b.img ? img !== b.img : pick.score < MISS_MIN);
+    const img = pick(b.img === 'logo' ? { ...b, img: null } : b, used, d.school); used.push(img);
+    const thieu = img && !img.startsWith('truong/') && (b.img && b.img !== 'logo' ? img !== b.img : pick.score < MISS_MIN);
     if (thieu) dsThieu.push({ i, big: b.big, small: b.small, say: b.say });
     const src = img && img.startsWith('truong/') ? `/img/a/${img}` : HINH_MOI[img] || `/img/kho/${img}.png`;
-    return `<div class="cell">${img ? `<img src="${src}" loading="lazy">` : '<img src="data:," alt="logo" style="background:#e8eeff">'}
-      <div style="flex:1;min-width:0"><div class="n">Ô ${i + 1}${b.num ? ' · ý ' + b.num : ''}${b.cta ? ' · Ô kết (logo)' : ''}${img ? ' · hình: ' + img : ''}</div>
+    return `<div class="cell">${img ? `<img src="${src}" loading="lazy">` : ''}
+      <div style="flex:1;min-width:0"><div class="n">Ô ${i + 1}${b.num ? ' · ý ' + b.num : ''}${b.cta ? ' · Ô kết' : ''}${img ? ' · hình: ' + img : ''}</div>
       <div class="big">${escH(b.big)}</div><div class="small">${escH(b.small)}</div><div class="say">🔊 ${escH(b.say)}</div>
       <button class="btn ghost" style="margin:8px 0 2px" onclick="moCanh(${i})">Sửa Ô này</button>
       ${thieu ? `<div class="thieu">Chưa có hình hợp · <a href="#" onclick="missFromCell(${i});return false">chép câu lệnh vẽ hình này</a></div>` : ''}
@@ -1041,8 +1041,8 @@ async function quickAdd(w) {
 }
 
 // ---------------- nhạc nền ----------------
-let NHAC = [], MAU = localStorage.getItem('hdvt_mau') || 'it';
-function mauSet(v) { MAU = v; localStorage.setItem('hdvt_mau', v); $('mauIt').classList.toggle('on', v === 'it'); $('mauHet').classList.toggle('on', v === 'het'); }
+let NHAC = [], MAU = localStorage.getItem('hdvt_mau_v2') || 'het';
+function mauSet(v) { MAU = v; localStorage.setItem('hdvt_mau_v2', v); $('mauIt').classList.toggle('on', v === 'it'); $('mauHet').classList.toggle('on', v === 'het'); }
 async function loadNhac() {
   try { NHAC = (await api('/api/nhac')).list || []; } catch (e) { NHAC = []; }
   const cur = localStorage.getItem('hdvt_nhac') || 'nhe_nhang';

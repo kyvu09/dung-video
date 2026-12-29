@@ -19,19 +19,21 @@ import kichban as KB
 
 A = os.path.join(HERE, 'assets') + '/'
 W, H, FPS = 1080, 1920, 30
-PAPER = (247, 243, 233)
-INK = (38, 36, 34); RED = (206, 40, 44); OR = (236, 124, 22); BLUE = (32, 70, 170)
-CW, CH = 1080, 1060                       # một ô trên bảng (khít vùng nội dung)
-GX, GY = 220, 200                         # khe giữa các ô (chỗ vẽ mũi tên)
+PAPER = (250, 248, 243)
+INK = (30, 32, 38); RED = (214, 54, 56); OR = (232, 117, 26); BLUE = (37, 99, 215)
+SLATE = (74, 80, 94); GREY = (115, 120, 132)
+CW, CH = 1080, 1120                       # một ô trên bảng (rộng thoáng, cân đối)
+GX, GY = 460, 520                         # khe rộng để mũi tên ngang/dọc không bao giờ lòi vào khung ô đang xem
+PAD = 420                                 # viền giấy dư quanh bảng để không lộ mép phẳng khi lia/thu phóng
 COLS = 3
-SCX, SCY = 540, 830                       # tâm vùng nội dung trên màn hình
-SUB_Y = 1440
-VIEW0, VIEW1 = 300, 1372                   # phần bảng không bị dải tên phim và phụ đề che
+SCX, SCY = 540, 815                       # tâm vùng nội dung trên màn hình
+SUB_Y = 1525
+VIEW0, VIEW1 = 165, 1465                  # khung nhìn sạch (không còn logo trên đầu và thanh timeline)
 PER_CHAPTER = 8                           # tối đa số ô nội dung trên một bảng
 DEFAULT_PHONE = ''
-GAP = 0.32                                # nghỉ giữa các ô
-OVERVIEW = 1.15                           # lùi máy xem toàn cảnh cuối chương (ngắn + có tiếng vút để không bị hẫng)
-LEAD = 0.25
+GAP = 0.28                                # nghỉ giữa các ô (nhịp gọn, cuốn hơn)
+OVERVIEW = 1.05                           # lùi máy xem toàn cảnh cuối chương
+LEAD = 0.20
 HANDF = A + 'PatrickHand-Regular.ttf'
 
 
@@ -144,12 +146,35 @@ def tts_all(texts, voice, work):
 
 
 # =========================================================== hình, chữ, nét
+_FONTS = {}
+_WEIGHTS = {'Thin': 100, 'ExtraLight': 200, 'Light': 300, 'Regular': 400, 'Medium': 500,
+            'SemiBold': 600, 'Bold': 700, 'ExtraBold': 800, 'Black': 900}
+
+
+def F(sz, w='Bold'):
+    key = (int(sz), w)
+    if key in _FONTS:
+        return _FONTS[key]
+    f = ImageFont.truetype(A + 'fonts/Montserrat.ttf', int(sz))
+    try:
+        f.set_variation_by_name(w)
+    except Exception:
+        try:
+            f.set_variation_by_axes([_WEIGHTS.get(w, 700)])
+        except Exception:
+            pass
+    _FONTS[key] = f
+    return f
+
+
 def paper(w, h, seed=1):
     rng = np.random.RandomState(seed)
-    n = rng.normal(0, 1, (h // 4 + 1, w // 4 + 1)).astype(np.float32)
-    n = cv2.resize(n, (w, h), interpolation=cv2.INTER_CUBIC)
-    n = cv2.GaussianBlur(n, (0, 0), 2.5)
-    return (np.array(PAPER, np.float32)[None, None, :] + n[:, :, None] * 4.0).clip(0, 255).astype(np.uint8)
+    n1 = rng.normal(0, 1, (h // 6 + 1, w // 6 + 1)).astype(np.float32)
+    n1 = cv2.resize(n1, (w, h), interpolation=cv2.INTER_CUBIC)
+    n2 = rng.normal(0, 1, (h // 2 + 1, w // 2 + 1)).astype(np.float32)
+    n2 = cv2.resize(n2, (w, h), interpolation=cv2.INTER_LINEAR)
+    grain = cv2.GaussianBlur(n1, (0, 0), 3.0) * 1.5 + n2 * 0.85
+    return (np.array(PAPER, np.float32)[None, None, :] + grain[:, :, None]).clip(0, 255).astype(np.uint8)
 
 
 def over(dst, src, x, y, mult=1.0):
@@ -205,12 +230,12 @@ def mk(layer, x, y, mode='img', **kw):
     return Item(layer, x, y, rev, pen, **kw)
 
 
-def hand_text(text, size, color, maxw=960):
-    text = text.replace('→', '»').replace('⇒', '»').replace('➜', '»').replace('✓', '•').replace('✔', '•')   # font viết tay không có các ký tự này
-    f = ImageFont.truetype(HANDF, size)
-    while f.getlength(text) > maxw and size > 44:
-        size -= 4; f = ImageFont.truetype(HANDF, size)
-    if f.getlength(text) > maxw:                          # vẫn dài: xuống dòng
+def hand_text(text, size, color, maxw=960, weight='ExtraBold'):
+    text = text.replace('→', '»').replace('⇒', '»').replace('➜', '»').replace('✓', '•').replace('✔', '•')
+    f = F(size, weight)
+    while f.getlength(text) > maxw and size > 42:
+        size -= 4; f = F(size, weight)
+    if f.getlength(text) > maxw:                          # vẫn dài: xuống dòng gọn gàng
         words, lines, cur = text.split(), [], ''
         for wd in words:
             t = (cur + ' ' + wd).strip()
@@ -221,19 +246,36 @@ def hand_text(text, size, color, maxw=960):
         lines.append(cur)
     else:
         lines = [text]
-    lh = int(size * 1.12)
+    dummy = ImageDraw.Draw(Image.new('L', (1, 1)))
+    asc, desc = f.getmetrics()
+    lh = int((asc + desc) * 1.12)
+    top_pad = max(8, int(size * 0.16))
+    bot_pad = max(10, int(size * 0.22))
     wmax = int(max(f.getlength(l) for l in lines))
-    im = Image.new('RGBA', (wmax + 20, lh * len(lines) + int(size * 0.35)), (0, 0, 0, 0))
+    im = Image.new('RGBA', (wmax + 28, top_pad + lh * len(lines) + bot_pad), (0, 0, 0, 0))
     d = ImageDraw.Draw(im)
     for i, l in enumerate(lines):
         lw = f.getlength(l)
-        d.text(((wmax - lw) / 2 + 10, i * lh + 4), l, font=f, fill=color + (255,), stroke_width=1, stroke_fill=color + (255,))
+        d.text(((wmax - lw) / 2 + 14, top_pad + i * lh), l, font=f, fill=color + (255,))
+    # cắt gọn khoảng trắng trên/dưới dư thừa để canh bố cục thật chuẩn
+    bb = im.getbbox()
+    if bb:
+        pad = 6
+        im = im.crop((max(0, bb[0] - pad), max(0, bb[1] - pad), min(im.width, bb[2] + pad), min(im.height, bb[3] + pad)))
     return np.asarray(im).copy()
 
 
-def text_item(text, size, color, maxw=960):
-    lay = hand_text(text, size, color, maxw)
-    return mk(lay, 0, 0, 'text', weight=0.25 + 0.045 * len(text))
+def text_item(text, size, color, maxw=960, weight='ExtraBold'):
+    lay = hand_text(text, size, color, maxw, weight=weight)
+    return mk(lay, 0, 0, 'text', weight=0.22 + 0.04 * len(text))
+
+
+def _cap_line(d, pts, fill, width):
+    """Vẽ đường liền bo tròn 2 đầu bút cho cảm giác mượt, không gãy góc."""
+    d.line(pts, fill=fill, width=width, joint='curve')
+    r = width / 2.0
+    for px, py in (pts[0], pts[-1]):
+        d.ellipse((px - r, py - r, px + r, py + r), fill=fill)
 
 
 def shape(w, h, fn, width=9, color=RED):
@@ -242,69 +284,86 @@ def shape(w, h, fn, width=9, color=RED):
     return np.asarray(im).copy()
 
 
-def rough_circle(w, h, color=RED, width=9, seed=0):
+def rough_circle(w, h, color=RED, width=8, seed=0):
     rng = np.random.RandomState(seed)
+    ph = rng.rand() * 2.0
     def fn(d, c, wd):
         pts = []
-        for i in range(70):
-            a = -2.4 + i / 70 * 6.28 * 1.08
-            r = 1 + 0.04 * math.sin(i * 0.4 + rng.rand())
-            pts.append((w / 2 + (w / 2 - 12) * r * math.cos(a), h / 2 + (h / 2 - 12) * r * math.sin(a)))
-        d.line(pts, fill=c, width=wd, joint='curve')
+        rx, ry = w / 2 - 14, h / 2 - 14
+        for i in range(96):
+            u = i / 95.0
+            a = -2.35 + u * 6.283 * 1.06
+            r = 1.0 + 0.018 * math.sin(a * 2 + ph) + 0.01 * math.cos(a * 3)
+            pts.append((w / 2 + rx * r * math.cos(a), h / 2 + ry * r * math.sin(a)))
+        _cap_line(d, pts, c[:3] + (235,), wd)
     return shape(w, h, fn, width, color)
 
 
 def underline(w, color=RED, width=9):
+    """Nét gạch chân cong nhẹ kiểu bút dạ tự nhiên (không lượn sin cứng)."""
     def fn(d, c, wd):
-        d.line([(8 + i, 16 + 5 * math.sin(i / 40.0)) for i in range(0, int(w) - 16, 6)], fill=c, width=wd, joint='curve')
-    return shape(w, 34, fn, width, color)
+        x0, x1 = 10, max(24, int(w) - 10)
+        pts = []
+        for u in np.linspace(0, 1, 40):
+            x = x0 + (x1 - x0) * u
+            # cung nhẹ lên ở giữa rồi hạ êm ở đuôi
+            y = 18 - 4.5 * math.sin(math.pi * u) + 2.0 * (u - 0.5)
+            pts.append((x, y))
+        _cap_line(d, pts, c[:3] + (225,), wd)
+    return shape(w, 32, fn, width, color)
 
 
 def cross(w, h, color=RED, width=14):
     def fn(d, c, wd):
-        d.line([(16, 16), (w - 16, h - 16)], fill=c, width=wd)
-        d.line([(w - 16, 16), (16, h - 16)], fill=c, width=wd)
+        col = c[:3] + (215,)
+        p1 = [(18 + (w - 36) * u, 18 + (h - 36) * u + 8 * math.sin(math.pi * u)) for u in np.linspace(0, 1, 24)]
+        p2 = [(w - 18 - (w - 36) * u, 18 + (h - 36) * u - 8 * math.sin(math.pi * u)) for u in np.linspace(0, 1, 24)]
+        _cap_line(d, p1, col, wd)
+        _cap_line(d, p2, col, wd)
     return shape(w, h, fn, width, color)
 
 
-def arrow(x0, y0, x1, y1, color=(70, 66, 62), width=9, bend=0.2):
-    pad = 40
+def arrow(x0, y0, x1, y1, color=(122, 128, 140), width=7, bend=0.18):
+    pad = 44
     ox, oy = min(x0, x1) - pad, min(y0, y1) - pad
     w, h = abs(x1 - x0) + 2 * pad, abs(y1 - y0) + 2 * pad
     ax, ay, bx, by = x0 - ox, y0 - oy, x1 - ox, y1 - oy
     mx, my = (ax + bx) / 2, (ay + by) / 2
     nx, ny = -(by - ay), (bx - ax)
     L = max(1.0, math.hypot(nx, ny))
-    cx, cy = mx + nx / L * bend * L * 0.5, my + ny / L * bend * L * 0.5
+    cx, cy = mx + nx / L * bend * L * 0.45, my + ny / L * bend * L * 0.45
     pts = [((1 - u) ** 2 * ax + 2 * (1 - u) * u * cx + u * u * bx, (1 - u) ** 2 * ay + 2 * (1 - u) * u * cy + u * u * by)
-           for u in np.linspace(0, 1, 40)]
+           for u in np.linspace(0, 1, 44)]
     def fn(d, c, wd):
-        d.line(pts, fill=c, width=wd, joint='curve')
+        _cap_line(d, pts, c, wd)
         (px, py), (qx, qy) = pts[-4], pts[-1]
         ang = math.atan2(qy - py, qx - px)
-        for s in (2.6, -2.6):
-            d.line([(qx, qy), (qx + 34 * math.cos(ang + s), qy + 34 * math.sin(ang + s))], fill=c, width=wd)
+        for s in (2.55, -2.55):
+            _cap_line(d, [(qx, qy), (qx + 28 * math.cos(ang + s), qy + 28 * math.sin(ang + s))], c, wd)
     lay = shape(w, h, fn, width, color)
     it = mk(lay, ox, oy, hand=False, weight=0.0)
     return it
 
 
-def kho_items(name, box=600, color=False):
+def kho_items(name, box=640, color=False):
     im = Image.open(A + 'kho/' + name + '.png').convert('RGBA')
-    k = min(box / im.width, (box - 40) / im.height)
+    k = min(box / im.width, (box - 30) / im.height)
     im = im.resize((int(im.width * k), int(im.height * k)), Image.LANCZOS)
     a = np.asarray(im).copy()
-    lum = a[:, :, :3].astype(np.int32).mean(axis=2)
-    m = (a[:, :, 3] > 120) & (lum < 100)
-    lay = a.copy(); lay[:, :, :3] = INK; lay[:, :, 3] = np.where(m, 255, 0).astype(np.uint8)
+    # dùng max(R,G,B) để tách đúng nét mực đen (không nhầm áo xanh đậm thành nét chì xám) và giữ viền mượt khử răng cưa
+    mx = a[:, :, :3].astype(np.float32).max(axis=2)
+    dark = np.clip((115.0 - mx) / 45.0, 0.0, 1.0)
+    ink_alpha = (a[:, :, 3].astype(np.float32) * dark).clip(0, 255).astype(np.uint8)
+    m = ink_alpha > 45
+    lay = a.copy(); lay[:, :, :3] = INK; lay[:, :, 3] = ink_alpha
     rev, pen = stroke.plan(m, 'img', unit=40) or (np.zeros(m.shape, np.float32), np.array([[0, 0, 0], [1, 0, 0]], np.float32))
-    out = [Item(lay, 0, 0, np.where(m, rev, np.inf).astype(np.float32), pen, weight=2.2)]
+    out = [Item(lay, 0, 0, np.where(m, rev, np.inf).astype(np.float32), pen, weight=2.1)]
     if color:
         cm = a[:, :, 3] > 30
         res = stroke.brush(a, cm)
         if res is not None:
             crev, cpen = res
-            out.append(Item(a, 0, 0, np.where(cm, crev, np.inf).astype(np.float32), cpen, kind='color', weight=1.6))
+            out.append(Item(a, 0, 0, np.where(cm, crev, np.inf).astype(np.float32), cpen, kind='color', weight=1.45))
     return out, (a.shape[1], a.shape[0])
 
 
@@ -345,53 +404,45 @@ def photo_items(path, k=0):
     return [Item(a, 0, 0, rev, pen, kind='photo', weight=1.0, hand=False)], (w, h)
 
 
-def logo_items():
-    lg = Image.open(A + 'logo.png').convert('RGBA'); lg.thumbnail((520, 500))
-    a = np.asarray(lg).copy()
-    cm = a[:, :, 3] > 30
-    res = stroke.brush(a, cm)
-    crev, cpen = res if res is not None else (np.zeros(cm.shape, np.float32), np.array([[0, 0, 0, 0], [1, 0, 0, 0]], np.float32))
-    return [Item(a, 0, 0, np.where(cm, crev, np.inf).astype(np.float32), cpen, kind='color', weight=1.4)], (a.shape[1], a.shape[0])
-
-
 # =========================================================== dựng một ô
 STRIKE = re.compile(r'\b(miễn|không|bỏ|cấm|hết|ngừng|huỷ|hủy|giảm|không cần)\b', re.I)
 
 
-GREY = (120, 114, 106)
-
-
-def rough_box(sz, color=INK, width=7, seed=0):
-    rng = np.random.RandomState(seed)
-    def fn(d, c, wd):
-        j = lambda: rng.uniform(-3, 3)
-        p = [(8 + j(), 8 + j()), (sz - 8 + j(), 8 + j()), (sz - 8 + j(), sz - 8 + j()), (8 + j(), sz - 8 + j()), (8 + j(), 10 + j())]
-        d.line(p, fill=c, width=wd, joint='curve')
-    return shape(sz, sz, fn, width, color)
-
-
-def tick_mark(sz, color=BLUE, width=13):
-    def fn(d, c, wd):
-        d.line([(sz * 0.12, sz * 0.55), (sz * 0.4, sz * 0.82), (sz * 0.92, sz * 0.1)], fill=c, width=wd, joint='curve')
-    return shape(sz, sz, fn, width, color)
-
-
-def num_circle(n, sz=104, color=OR, seed=0):
-    lay = rough_circle(sz, sz, color, 8, seed)
-    t = hand_text(str(n), int(sz * 0.62), color, sz)
-    im = Image.fromarray(lay); im.alpha_composite(Image.fromarray(t), ((sz - t.shape[1]) // 2, (sz - t.shape[0]) // 2 - 2))
+def rough_box(sz, color=INK, width=6, seed=0):
+    im = Image.new('RGBA', (int(sz), int(sz)), (0, 0, 0, 0))
+    d = ImageDraw.Draw(im)
+    d.rounded_rectangle((8, 8, sz - 8, sz - 8), radius=16, fill=(255, 255, 255, 210), outline=color + (220,), width=width)
     return np.asarray(im).copy()
 
 
-def vline(h, color=INK, width=7):
+def tick_mark(sz, color=BLUE, width=11):
     def fn(d, c, wd):
-        d.line([(10 + 3 * math.sin(i / 50.0), i) for i in range(4, int(h) - 4, 6)], fill=c, width=wd, joint='curve')
+        _cap_line(d, [(sz * 0.16, sz * 0.54), (sz * 0.42, sz * 0.80), (sz * 0.88, sz * 0.18)], c, wd)
+    return shape(sz, sz, fn, width, color)
+
+
+def num_circle(n, sz=98, color=OR, seed=0):
+    im = Image.new('RGBA', (int(sz), int(sz)), (0, 0, 0, 0))
+    d = ImageDraw.Draw(im)
+    tint = tuple(int(255 * 0.86 + c * 0.14) for c in color)
+    d.ellipse((6, 6, sz - 6, sz - 6), fill=tint + (255,), outline=color + (255,), width=7)
+    f = F(int(sz * 0.52), 'ExtraBold')
+    s = str(n)
+    bb = d.textbbox((0, 0), s, font=f)
+    tw, th = bb[2] - bb[0], bb[3] - bb[1]
+    d.text(((sz - tw) / 2 - bb[0], (sz - th) / 2 - bb[1]), s, font=f, fill=color + (255,))
+    return np.asarray(im).copy()
+
+
+def vline(h, color=GREY, width=5):
+    def fn(d, c, wd):
+        _cap_line(d, [(10, 4), (10, max(8, int(h) - 4))], c[:3] + (140,), wd)
     return shape(20, h, fn, width, color)
 
 
-def left_text(text, size, color, maxw):
-    """Chữ viết tay canh trái (nhiều dòng thì từng dòng canh trái)."""
-    f = ImageFont.truetype(HANDF, size)
+def left_text(text, size, color, maxw, weight='SemiBold'):
+    """Chữ canh trái sắc nét (nhiều dòng thì từng dòng canh trái)."""
+    f = F(size, weight)
     words, lines, cur = text.split(), [], ''
     for wd in words:
         t = (cur + ' ' + wd).strip()
@@ -400,64 +451,73 @@ def left_text(text, size, color, maxw):
         else:
             cur = t
     lines.append(cur)
-    lh = int(size * 1.08)
+    asc, desc = f.getmetrics()
+    lh = int((asc + desc) * 1.14)
+    top_pad = max(6, int(size * 0.14))
+    bot_pad = max(8, int(size * 0.18))
     wmax = int(max(f.getlength(l) for l in lines))
-    im = Image.new('RGBA', (wmax + 16, lh * len(lines) + int(size * 0.3)), (0, 0, 0, 0))
+    im = Image.new('RGBA', (wmax + 20, top_pad + lh * len(lines) + bot_pad), (0, 0, 0, 0))
     d = ImageDraw.Draw(im)
     for i, l in enumerate(lines):
-        d.text((6, i * lh + 2), l, font=f, fill=color + (255,), stroke_width=1, stroke_fill=color + (255,))
+        d.text((8, top_pad + i * lh), l, font=f, fill=color + (255,))
+    bb = im.getbbox()
+    if bb:
+        pad = 4
+        im = im.crop((max(0, bb[0] - pad), max(0, bb[1] - pad), min(im.width, bb[2] + pad), min(im.height, bb[3] + pad)))
     return np.asarray(im).copy()
 
 
-def fit_text(fn, text, size, color, maxw, maxh, minsize=40):
+def fit_text(fn, text, size, color, maxw, maxh, minsize=34, **kw):
     """Giảm cỡ chữ đến khi vừa khung."""
     while True:
-        lay = fn(text, size, color, maxw)
+        lay = fn(text, size, color, maxw, **kw)
         if lay.shape[0] <= maxh or size <= minsize:
             return lay
         size -= 4
 
 
 def build_special(b, k, ox, oy):
-    """Ô so sánh 2 cột / các bước / danh sách tick: chữ to ở trên, nội dung vẽ tay lần lượt theo lời đọc."""
+    """Ô so sánh 2 cột / các bước / danh sách tick: chữ hiện đại, bố cục gọn gàng thoáng mắt."""
     tl = []
-    bigsz = 118 if len(b['big']) <= 14 else (100 if len(b['big']) <= 20 else 86)
-    big = text_item(b['big'], bigsz, RED, 980)
-    big.x, big.y = ox + (CW - big.layer.shape[1]) // 2, oy + 24
+    bigsz = 88 if len(b['big']) <= 14 else (76 if len(b['big']) <= 20 else 66)
+    big = text_item(b['big'], bigsz, RED, 960, weight='ExtraBold')
+    big.x, big.y = ox + (CW - big.layer.shape[1]) // 2, oy + 36
     tl.append(big)
-    y = oy + 24 + int(big.layer.shape[0] * 0.86)
-    if b['small']:
-        sm = text_item(b['small'], 66, INK, 980)
-        sm.x, sm.y = ox + (CW - sm.layer.shape[1]) // 2, y
-        tl.append(sm); y += sm.layer.shape[0]
-    ul = mk(underline(min(900, big.layer.shape[1] + 40), RED), ox + (CW - min(900, big.layer.shape[1] + 40)) // 2, y + 4, weight=0.2)
+    y = big.y + big.layer.shape[0] + 14
+    ulw = min(760, big.layer.shape[1] + 24)
+    ul = mk(underline(ulw, RED, 8), ox + (CW - ulw) // 2, y, weight=0.18)
     tl.append(ul)
-    top, bottom = y + 70, oy + CH - 30
+    y += 32
+    if b['small']:
+        sm = text_item(b['small'], 50, SLATE, 940, weight='SemiBold')
+        sm.x, sm.y = ox + (CW - sm.layer.shape[1]) // 2, y
+        tl.append(sm); y += sm.layer.shape[0] + 16
+    top, bottom = y + 36, oy + CH - 24
     items = b['items']
     kind = b['kind']
     if kind == 'danhsach':
-        n = len(items); rh = min(170, (bottom - top) / n); fs = int(min(70, rh * 0.5))
+        n = len(items); rh = min(168, (bottom - top) / n); fs = int(min(52, rh * 0.40))
         for i, t in enumerate(items):
             ry = top + i * rh
-            bx = mk(rough_box(78, INK, 7, k * 7 + i), ox + 80, int(ry + (rh - 78) / 2), weight=0.22)
-            lay = fit_text(left_text, t, fs, INK, 780, int(rh - 6))
-            tx = mk(lay, ox + 190, int(ry + (rh - lay.shape[0]) / 2), 'text', weight=0.2 + 0.04 * len(t))
-            tk = mk(tick_mark(92, BLUE), ox + 82, int(ry + (rh - 78) / 2 - 22), weight=0.22)
+            bx = mk(rough_box(70, INK, 6, k * 7 + i), ox + 88, int(ry + (rh - 70) / 2), weight=0.2)
+            lay = fit_text(left_text, t, fs, INK, 770, int(rh - 12), weight='SemiBold')
+            tx = mk(lay, ox + 190, int(ry + (rh - lay.shape[0]) / 2), 'text', weight=0.18 + 0.035 * len(t))
+            tk = mk(tick_mark(82, BLUE), ox + 90, int(ry + (rh - 70) / 2 - 16), weight=0.2)
             tl += [bx, tx, tk]
     elif kind == 'cacbuoc':
-        n = len(items); rh = min(185, (bottom - top) / n); fs = int(min(70, rh * 0.48)); cs = int(min(104, rh * 0.62))
-        cx = ox + 150
+        n = len(items); rh = min(180, (bottom - top) / n); fs = int(min(52, rh * 0.38)); cs = int(min(94, rh * 0.56))
+        cx = ox + 148
         for i, t in enumerate(items):
             ry = top + i * rh
-            ci = mk(num_circle(i + 1, cs, OR, k * 5 + i), cx - cs // 2, int(ry + (rh - cs) / 2), weight=0.3)
-            lay = fit_text(left_text, t, fs, RED if i == n - 1 else INK, 760, int(rh - 6))
-            tx = mk(lay, ox + 250, int(ry + (rh - lay.shape[0]) / 2), 'text', weight=0.2 + 0.04 * len(t))
+            ci = mk(num_circle(i + 1, cs, RED if i == n - 1 else OR, k * 5 + i), cx - cs // 2, int(ry + (rh - cs) / 2), weight=0.26)
+            lay = fit_text(left_text, t, fs, RED if i == n - 1 else INK, 760, int(rh - 12), weight='Bold' if i == n - 1 else 'SemiBold')
+            tx = mk(lay, ox + 240, int(ry + (rh - lay.shape[0]) / 2), 'text', weight=0.18 + 0.035 * len(t))
             tl += [ci, tx]
             if i + 1 < n:
-                gap0 = int(ry + (rh + cs) / 2) + 6
-                gap1 = int(ry + rh + (rh - cs) / 2) - 6
-                if gap1 - gap0 > 16:
-                    tl.append(mk(vline(gap1 - gap0, GREY, 6), cx - 10, gap0, weight=0.08))
+                gap0 = int(ry + (rh + cs) / 2) + 8
+                gap1 = int(ry + rh + (rh - cs) / 2) - 8
+                if gap1 - gap0 > 14:
+                    tl.append(mk(vline(gap1 - gap0, GREY, 5), cx - 10, gap0, weight=0.07))
     else:                                                       # so sánh 2 cột
         head = [x.strip() for x in items[0].split('|')]
         if len(head) < 2:
@@ -474,30 +534,29 @@ def build_special(b, k, ox, oy):
             rows.append((crit, parts))
         c1, c2 = ox + 280, ox + 800
         for txt, cx, col in ((head[0], c1, BLUE), (head[1], c2, OR)):
-            lay = fit_text(hand_text, txt, 80, col, 470, 130)
-            it = mk(lay, cx - lay.shape[1] // 2, top - 20, 'text', weight=0.2 + 0.04 * len(txt))
+            lay = fit_text(hand_text, txt, 58, col, 440, 100, weight='ExtraBold')
+            it = mk(lay, cx - lay.shape[1] // 2, top, 'text', weight=0.18 + 0.035 * len(txt))
             tl.append(it)
-            uw = min(460, lay.shape[1])
-            tl.append(mk(underline(uw, col, 8), cx - uw // 2, top - 20 + lay.shape[0] - 14, weight=0.12))
-        htop = top + 130
-        tl.append(mk(vline(150, GREY, 6), ox + 530, top - 20, weight=0.06))
+            uw = min(410, lay.shape[1] + 20)
+            tl.append(mk(underline(uw, col, 8), cx - uw // 2, top + lay.shape[0] + 6, weight=0.12))
+        htop = top + 125
+        tl.append(mk(vline(115, GREY, 5), ox + 530, top, weight=0.06))
         n = max(1, len(rows)); rh = (bottom - htop) / n
         has_crit = any(c for c, _ in rows)
         for i, (crit, (a, bb)) in enumerate(rows):
             ry = htop + i * rh
             vy = ry
             if has_crit and crit:
-                cl = fit_text(hand_text, crit, 54, GREY, 900, 70)
-                cit = mk(cl, ox + (CW - cl.shape[1]) // 2, int(ry), 'text', weight=0.12 + 0.02 * len(crit))
-                # chừa chỗ ngang qua đường kẻ giữa
-                tl.append(cit); vy = ry + cl.shape[0] - 6
-            room = int(ry + rh - vy - 8)
-            fs = int(min(66, room * 0.62))
-            if room > 30:
-                tl.append(mk(vline(room, GREY, 6), ox + 530, int(vy), weight=0.05))
+                cl = fit_text(hand_text, crit, 38, GREY, 880, 56, weight='Bold')
+                cit = mk(cl, ox + (CW - cl.shape[1]) // 2, int(ry + 4), 'text', weight=0.12 + 0.02 * len(crit))
+                tl.append(cit); vy = ry + cl.shape[0] + 12
+            room = int(ry + rh - vy - 10)
+            fs = int(min(50, room * 0.52))
+            if room > 28:
+                tl.append(mk(vline(room, GREY, 5), ox + 530, int(vy), weight=0.05))
             for txt, cx in ((a, c1), (bb, c2)):
-                lay = fit_text(hand_text, txt, fs, INK, 460, room)
-                tl.append(mk(lay, cx - lay.shape[1] // 2, int(vy + (room - lay.shape[0]) / 2), 'text', weight=0.2 + 0.04 * len(txt)))
+                lay = fit_text(hand_text, txt, fs, INK, 430, room, weight='SemiBold')
+                tl.append(mk(lay, cx - lay.shape[1] // 2, int(vy + (room - lay.shape[0]) / 2), 'text', weight=0.18 + 0.035 * len(txt)))
     return tl, [big], []
 
 
@@ -505,65 +564,58 @@ def build_cell(b, k, ox, oy, used_color):
     """Trả về (items, focus_box_items, focus_trigger_items)."""
     if b.get('kind'):
         return build_special(b, k, ox, oy)
-    if b['cta']:
-        its, (iw, ih) = logo_items()
-    elif b['image'].startswith('truong/'):
+    if b['image'].startswith('truong/'):
         its, (iw, ih) = photo_items(b['image'], k)
     else:
-        its, (iw, ih) = kho_items(b['image'], 600, color=used_color)
-    ix, iy = ox + (CW - iw) // 2, oy + 40 + (560 - ih) // 2
+        its, (iw, ih) = kho_items(b['image'], 640, color=used_color)
+    ix, iy = ox + (CW - iw) // 2, oy + 32 + (600 - ih) // 2
     for it in its:
         it.x, it.y = ix, iy
     tl = []
     if b['num']:
-        c = rough_circle(130, 130, OR, 9, k)
-        tl.append(mk(c, ox + 70, oy + 50, weight=0.35))
-        ni = text_item(b['num'], 100, OR); ni.weight = 0.25
-        ni.x, ni.y = ox + 135 - ni.layer.shape[1] // 2, oy + 115 - ni.layer.shape[0] // 2 - 6
-        tl.append(ni)
-    ty = oy + 620
-    bigsz = 150 if len(b['big']) <= 10 else (124 if len(b['big']) <= 16 else 100)
-    big = text_item(b['big'], bigsz, RED, 960)
+        badge = num_circle(b['num'], 102, OR, k)
+        tl.append(mk(badge, ox + 64, oy + 40, weight=0.32))
+    ty = oy + 656
+    bigsz = 104 if len(b['big']) <= 12 else (88 if len(b['big']) <= 18 else 74)
+    big = text_item(b['big'], bigsz, RED, 940, weight='ExtraBold')
     big.x, big.y = ox + (CW - big.layer.shape[1]) // 2, ty
     tl.append(big)
-    ty += int(big.layer.shape[0] * 0.86)
+    has_num = bool(re.search(r'\d', b['big']) or (b['small'] and re.search(r'\d', b['small'])))
+    circle_big = bool(not b['cta'] and re.search(r'\d', b['big']))
+    is_strike = bool(not b['cta'] and not has_num and STRIKE.match(b['big'].strip()) and not used_color)
+    want_ul = (not b['cta']) and (not has_num) and (not is_strike)
+    ty = big.y + big.layer.shape[0] + (50 if circle_big else (42 if want_ul else 30))
     small = None
     if b['small']:
-        small = text_item(b['small'], 88 if len(b['small']) <= 22 else 74, INK, 960)
+        sm_sz = 56 if len(b['small']) <= 24 else 48
+        small = text_item(b['small'], sm_sz, SLATE, 940, weight='SemiBold')
         small.x, small.y = ox + (CW - small.layer.shape[1]) // 2, ty
         tl.append(small)
     items = its[:1] + tl + its[1:]
-    # nhấn mạnh tự động
+    # nhấn mạnh gọn gàng, không đè lên dấu tiếng Việt hay dòng dưới
     extra = []
     if b['cta']:
         pass
-    elif re.search(r'\d', b['big']) or (small is not None and re.search(r'\d', b['small'])):   # có con số -> khoanh tròn
-        tgt = big if re.search(r'\d', b['big']) else small
-        w, h = tgt.layer.shape[1] + 90, tgt.layer.shape[0] + 40
-        extra.append(mk(rough_circle(w, h, RED, 8, k), tgt.x - 45, tgt.y - 20, weight=0.4))
-    elif STRIKE.match(b['big'].strip()) and not used_color:      # chữ to mở đầu bằng "miễn/không/bỏ" -> gạch chéo lên hình
-        extra.append(mk(cross(iw - 120, ih - 80), ix + 60, iy + 40, weight=0.4))
-    else:                                                          # còn lại: gạch chân chữ to
-        lay = underline(big.layer.shape[1] - 10, RED)
-        extra.append(mk(lay, big.x + 5, big.y + big.layer.shape[0] - 30, weight=0.3))
+    elif has_num:
+        tgt = big if circle_big else small
+        w = min(CW - 40, int(tgt.layer.shape[1] * 1.24 + 72))
+        h = int(tgt.layer.shape[0] * 1.56 + 44)
+        extra.append(mk(rough_circle(w, h, RED, 8, k), tgt.x - (w - tgt.layer.shape[1]) // 2, tgt.y - (h - tgt.layer.shape[0]) // 2, weight=0.38))
+    elif is_strike:
+        extra.append(mk(cross(max(120, iw - 120), max(120, ih - 80)), ix + 60, iy + 40, weight=0.38))
+    else:
+        uw = min(880, big.layer.shape[1] + 16)
+        lay = underline(uw, RED, 9)
+        extra.append(mk(lay, ox + (CW - uw) // 2, big.y + big.layer.shape[0] + 6, weight=0.26))
     items += extra
-    if extra and extra[0].layer.shape[0] > 200 and extra[0].x == ix + 60:  # gạch chéo: phóng vào hình
+    if extra and is_strike:
         fbox, ftrig = items, extra
     else:
-        fbox, ftrig = items, [big] + extra                       # phóng nhẹ nhưng luôn giữ trọn hình lẫn chữ
+        fbox, ftrig = items, [big] + extra
     return items, fbox, ftrig
 
 
 # =========================================================== phụ đề
-def F(sz, w='Bold'):
-    f = ImageFont.truetype(A + 'fonts/Montserrat.ttf', sz)
-    try:
-        f.set_variation_by_name(w)
-    except Exception:
-        pass
-    return f
-
-
 SUBF = None
 
 
@@ -591,22 +643,36 @@ def subtitle_img(words, wi):
     if key in _subcache:
         return _subcache[key]
     if SUBF is None:
-        SUBF = F(52, 'Bold')
+        SUBF = F(48, 'Bold')
     f = SUBF
     d = ImageDraw.Draw(Image.new('L', (1, 1)))
     sp = d.textlength(' ', font=f)
     ws = [d.textlength(w, font=f) for w in words]
     tw = sum(ws) + sp * (len(words) - 1)
-    scale = min(1.0, 880 / (tw + 80))
-    im = Image.new('RGBA', (int(tw) + 80, 104), (0, 0, 0, 0)); dd = ImageDraw.Draw(im)
-    dd.rounded_rectangle((0, 0, im.width - 1, 103), radius=26, fill=(255, 255, 255), outline=(226, 220, 208), width=3)
-    x = 40
+    pad_x = 38
+    card_w = int(tw) + pad_x * 2
+    card_h = 98
+    sh_pad = 18
+    scale = min(1.0, 920 / card_w)
+    im = Image.new('RGBA', (card_w + sh_pad * 2, card_h + sh_pad * 2), (0, 0, 0, 0))
+    # bóng đổ mềm tạo chiều sâu nổi khối cho thẻ phụ đề
+    sh = Image.new('RGBA', im.size, (0, 0, 0, 0))
+    ImageDraw.Draw(sh).rounded_rectangle((sh_pad, sh_pad + 6, sh_pad + card_w - 1, sh_pad + card_h + 5), radius=28, fill=(24, 28, 38, 38))
+    sh = sh.filter(ImageFilter.GaussianBlur(9))
+    im.alpha_composite(sh)
+    dd = ImageDraw.Draw(im)
+    dd.rounded_rectangle((sh_pad, sh_pad, sh_pad + card_w - 1, sh_pad + card_h - 1), radius=28,
+                         fill=(255, 255, 255, 248), outline=(232, 228, 220, 255), width=2)
+    # canh giữa dọc chính xác theo textbbox mẫu tiếng Việt
+    ref_bb = dd.textbbox((0, 0), 'Nghiện học giữa chừng', font=f)
+    ty = sh_pad + (card_h - (ref_bb[3] - ref_bb[1])) / 2 - ref_bb[1]
+    x = sh_pad + pad_x
     for i, (w, ww) in enumerate(zip(words, ws)):
         if i == wi:
-            dd.rounded_rectangle((x - 10, 16, x + ww + 10, 88), radius=12, fill=OR)
-            dd.text((x, 22), w, font=f, fill='white')
+            dd.rounded_rectangle((x - 11, sh_pad + 14, x + ww + 11, sh_pad + card_h - 14), radius=15, fill=OR)
+            dd.text((x, ty), w, font=f, fill='white')
         else:
-            dd.text((x, 22), w, font=f, fill=INK)
+            dd.text((x, ty), w, font=f, fill=INK)
         x += ww + sp
     if scale < 1:
         im = im.resize((int(im.width * scale), int(im.height * scale)), Image.LANCZOS)
@@ -618,8 +684,8 @@ def subtitle_img(words, wi):
 # =========================================================== khung cố định
 def _icon(kind, size=96, color=RED):
     im = Image.new('RGBA', (size, size), (0, 0, 0, 0)); d = ImageDraw.Draw(im)
-    d.ellipse((0, 0, size - 1, size - 1), fill=(255, 255, 255, 255), outline=(226, 220, 208), width=3)
-    c, r = size / 2, size * 0.26
+    d.ellipse((0, 0, size - 1, size - 1), fill=(255, 255, 255, 255), outline=(232, 228, 220), width=3)
+    c, r = size / 2, size * 0.25
     if kind == 'tim':
         d.ellipse((c - r, c - r * 0.75, c, c + r * 0.25), fill=color); d.ellipse((c, c - r * 0.75, c + r, c + r * 0.25), fill=color)
         d.polygon([(c - r * 0.97, c - r * 0.1), (c + r * 0.97, c - r * 0.1), (c, c + r * 1.05)], fill=color)
@@ -637,27 +703,82 @@ def _icon(kind, size=96, color=RED):
 
 
 def pop_sound(sr, k):
-    """Tiếng "tách" ngắn khi biểu tượng bật ra (cao dần theo thứ tự)."""
-    n = int(0.09 * sr); t = np.arange(n) / sr
-    f = 1500 + 180 * k
-    tone = np.sin(2 * np.pi * (f * t - 2500 * t * t)) * np.exp(-t * 55)
-    click = np.random.default_rng(k).standard_normal(n) * np.exp(-t * 400) * 0.35
-    return ((tone + click) * 0.5).astype(np.float32)
+    """Tiếng chuông gỗ / marimba êm ái tăng dần theo hợp âm ngũ cung khi biểu tượng bật ra."""
+    n = int(0.16 * sr); t = np.arange(n, dtype=np.float32) / sr
+    notes = (523.25, 587.33, 659.25, 783.99)
+    f0 = notes[k % len(notes)]
+    atk = np.clip(t / 0.004, 0.0, 1.0)
+    tone = (np.sin(2 * np.pi * f0 * t) * np.exp(-t * 24.0)
+            + 0.18 * np.sin(2 * np.pi * (2.0 * f0) * t) * np.exp(-t * 48.0)
+            + 0.05 * np.sin(2 * np.pi * (3.0 * f0) * t) * np.exp(-t * 75.0))
+    return (tone * atk * 0.19).astype(np.float32)
 
 
-def whoosh(sr, dur=0.55):
-    """Tiếng vút nhẹ (nhiễu lọc, to dần rồi nhỏ dần)."""
-    n = int(dur * sr); t = np.arange(n) / n
-    rng = np.random.default_rng(7)
-    x = rng.standard_normal(n).astype(np.float32)
-    k = 1 + (np.sin(np.pi * t) * 60).astype(int)                   # lọc thông thấp thay đổi theo thời gian
-    cs = np.cumsum(np.concatenate([[0], x]))
-    idx = np.arange(n)
-    lo = np.maximum(0, idx - k)
-    y = (cs[idx + 1] - cs[lo]) / (idx + 1 - lo)
-    env = np.sin(np.pi * t) ** 2
-    y = y * env
-    return (y / (np.abs(y).max() + 1e-6) * 0.16).astype(np.float32)
+def _pink_noise(n, seed=11):
+    """Nhiễu khí ấm (1/f^0.72) mượt tự nhiên như tiếng gió nhẹ, không chói gắt."""
+    rng = np.random.default_rng(seed)
+    x = rng.standard_normal(n).astype(np.float64)
+    X = np.fft.rfft(x)
+    freqs = np.fft.rfftfreq(n, d=1.0 / 44100.0)
+    X /= (np.maximum(freqs, 40.0) ** 0.72)
+    y = np.fft.irfft(X, n=n)
+    return (y / (np.std(y) + 1e-9)).astype(np.float32)
+
+
+def _boxcar(x, k):
+    """Trung bình trượt O(N) bằng tổng tích luỹ (nhanh gấp hàng nghìn lần np.convolve)."""
+    k = max(1, int(k))
+    if k <= 1 or len(x) == 0:
+        return x.astype(np.float32, copy=True)
+    pad_l = k // 2
+    pad_r = k - 1 - pad_l
+    xp = np.pad(x.astype(np.float64), (pad_l, pad_r), mode='edge')
+    cs = np.concatenate([[0.0], np.cumsum(xp)])
+    return ((cs[k:] - cs[:-k]) / k).astype(np.float32)
+
+
+def whoosh(sr, dur=None, style='slide'):
+    """Tiếng lướt gió / chuyển slide chuẩn studio (nhiễu khí mượt qua bộ lọc thông thấp mở dần, không rè, không ù)."""
+    from scipy.signal import butter, sosfilt
+    if dur is None:
+        dur = 0.44 if style == 'glide' else 0.38
+    n = max(64, int(dur * sr))
+    t = np.linspace(0.0, 1.0, n, dtype=np.float32)
+    air = _pink_noise(n, seed=17 if style == 'slide' else 31)
+    nyq = sr * 0.5
+    sos_hp = butter(2, 160.0 / nyq, btype='high', output='sos')
+    air = sosfilt(sos_hp, air).astype(np.float32)
+    win_len = int(0.028 * sr)
+    hop = win_len // 4
+    win = np.hanning(win_len).astype(np.float32)
+    out = np.zeros(n, dtype=np.float32)
+    wsum = np.zeros(n, dtype=np.float32)
+    if style == 'glide':
+        f_min, f_max, gain = 260.0, 1250.0, 0.11
+        env = (np.maximum(0.0, np.sin(np.pi * t)) ** 1.8).astype(np.float32)
+    else:
+        f_min, f_max, gain = 320.0, 2800.0, 0.14
+        raw_e = (np.maximum(0.0, t) ** 1.3) * (np.maximum(0.0, 1.0 - t) ** 2.3)
+        env = (raw_e / (raw_e.max() + 1e-9)).astype(np.float32)
+    for start in range(0, n, hop):
+        end = min(n, start + win_len)
+        seg = air[start:end]
+        if len(seg) < 16:
+            continue
+        u = (start + 0.5 * len(seg)) / n
+        e_u = float(env[min(n - 1, int(u * n))])
+        fc = f_min + (f_max - f_min) * (e_u ** 1.2)
+        sos_lp = butter(1, min(0.92, fc / nyq), btype='low', output='sos')
+        flt = sosfilt(sos_lp, seg).astype(np.float32)
+        w = win[:len(seg)]
+        out[start:end] += flt * w
+        wsum[start:end] += w
+    out /= np.maximum(wsum, 1e-6)
+    y = out * env
+    fade = min(int(0.015 * sr), n // 4)
+    y[:fade] *= np.linspace(0, 1, fade, dtype=np.float32)
+    y[-fade:] *= np.linspace(1, 0, fade, dtype=np.float32)
+    return (y / (np.abs(y).max() + 1e-6) * gain).astype(np.float32)
 
 
 # =========================================================== nhạc nền
@@ -690,7 +811,7 @@ def music_bed(key, voice, sr, vol=50):
     bed[:fi] *= np.linspace(0, 1, fi); bed[-fo:] *= np.linspace(1, 0, fo)
     # độ to: so với giọng đọc (đo trên đoạn có lời)
     win = int(0.05 * sr)
-    env = np.sqrt(np.convolve(voice ** 2, np.ones(win) / win, mode='same'))
+    env = np.sqrt(np.maximum(0.0, _boxcar(voice ** 2, win)))
     act = env > 0.02
     v_rms = float(np.sqrt((voice[act] ** 2).mean())) if act.any() else 0.1
     m_rms = float(np.sqrt((bed[bed != 0] ** 2).mean())) + 1e-9
@@ -699,7 +820,7 @@ def music_bed(key, voice, sr, vol=50):
     # nhỏ nhạc khi đang nói (khoảng 6 dB), lên lại từ từ trong khoảng lặng
     a = np.clip(env / 0.04, 0, 1)
     k = int(0.35 * sr)
-    a = np.convolve(a, np.ones(k) / k, mode='same')
+    a = _boxcar(a, k)
     bed *= 1 - 0.5 * np.clip(a * 1.6, 0, 1)
     return bed.astype(np.float32)
 
@@ -710,16 +831,16 @@ VOICE_ONLY = [None]
 POP0, POPD = 0.35, 0.34                                            # biểu tượng đầu bật sau 0.35s, cách nhau 0.34s
 
 
-def draw_icons(fr, dt, size=150):
+def draw_icons(fr, dt, size=120):
     """Vẽ 4 biểu tượng tim / lưu / chia sẻ / theo dõi bật lần lượt (dt = giây kể từ lúc bắt đầu đoạn cuối)."""
-    gap = 70
+    gap = 52
     tw = len(ICONS) * size + (len(ICONS) - 1) * gap
-    x0, cy = (W - tw) // 2, 1250
+    x0, cy = (W - tw) // 2, 1365
     for i, k in enumerate(ICONS):
         u = dt - (POP0 + i * POPD)
         if u <= 0:
             continue
-        sc = 1.18 * ease(u / 0.16) if u < 0.16 else 1.18 - 0.18 * ease((u - 0.16) / 0.14) if u < 0.3 else 1.0
+        sc = 1.14 * ease(u / 0.18) if u < 0.18 else 1.14 - 0.14 * ease((u - 0.18) / 0.16) if u < 0.34 else 1.0
         if sc <= 0.05:
             continue
         key = (k, int(sc * 100))
@@ -727,7 +848,7 @@ def draw_icons(fr, dt, size=150):
         if im is None:
             big = _icon(k, size * 2)
             sh = Image.new('RGBA', (size * 2 + 40, size * 2 + 40), (0, 0, 0, 0))
-            ImageDraw.Draw(sh).ellipse((20, 30, size * 2 + 20, size * 2 + 30), fill=(0, 0, 0, 60))
+            ImageDraw.Draw(sh).ellipse((20, 28, size * 2 + 20, size * 2 + 28), fill=(24, 28, 38, 42))
             sh = sh.filter(ImageFilter.GaussianBlur(10)); sh.alpha_composite(big, (20, 20))
             s2 = max(8, int((size + 20) * sc))
             im = np.asarray(sh.resize((s2, s2), Image.LANCZOS)).copy()
@@ -740,28 +861,25 @@ _ICON_CACHE = {}
 
 
 def top_band():
-    band = np.zeros((300, W, 4), np.uint8); band[:, :, :3] = PAPER
-    al = np.ones(300, np.float32); al[230:] = np.linspace(1, 0, 70)
+    """Dải mờ mềm phía trên — hoàn toàn sạch, không logo, không nhãn thừa."""
+    band = np.zeros((200, W, 4), np.uint8); band[:, :, :3] = PAPER
+    al = np.ones(200, np.float32); al[110:] = np.linspace(1, 0, 90)
     band[:, :, 3] = (al[:, None] * 255).astype(np.uint8)
-    im = Image.fromarray(band)
-    logo = Image.open(A + 'logo.png').convert('RGBA'); logo.thumbnail((240, 122))
-    im.alpha_composite(logo, (64, 140))
-    d = ImageDraw.Draw(im); f = F(34, 'Bold'); t = 'CHUYỆN DU HỌC'; tw = d.textlength(t, font=f)
-    d.rounded_rectangle((W - 170 - tw - 60, 164, W - 170, 226), radius=31, fill=BLUE)
-    d.text((W - 170 - tw - 30, 172), t, font=f, fill='white')
-    return np.asarray(im).copy()
+    return band
 
 
 def bottom_band():
-    band = np.zeros((560, W, 4), np.uint8); band[:, :, :3] = PAPER
-    al = np.ones(560, np.float32); al[:90] = np.linspace(0, 1, 90)
+    """Dải mờ mềm phía dưới làm nền thoáng cho phụ đề."""
+    band = np.zeros((500, W, 4), np.uint8); band[:, :, :3] = PAPER
+    al = np.ones(500, np.float32); al[:100] = np.linspace(0, 1, 100)
     band[:, :, 3] = (al[:, None] * 255).astype(np.uint8)
     return band
 
 
 def ease(x):
+    """Đường cong smootherstep (bậc 5): vào/ra cực êm, không giật cục."""
     x = min(1.0, max(0.0, x))
-    return x * x * (3 - 2 * x)
+    return x * x * x * (x * (x * 6 - 15) + 10)
 
 
 def lerp(a, b, u):
@@ -779,15 +897,15 @@ class Chapter:
         for i in range(n):
             r, c = divmod(i, self.cols)
             self.snake.append((r, c if r % 2 == 0 else self.cols - 1 - c))
-        self.BW = CW * self.cols + GX * (self.cols - 1)
-        self.BH = CH * self.rows + GY * (self.rows - 1)
+        self.BW = CW * self.cols + GX * (self.cols - 1) + 2 * PAD
+        self.BH = CH * self.rows + GY * (self.rows - 1) + 2 * PAD
         self.first, self.last = first, last
         self.board = paper(self.BW, self.BH, seed=len(blocks) + 3)
         self.items, self.focus, self.conns = [], {}, {}
 
     def origin(self, k):
         r, c = self.snake[k]
-        return c * (CW + GX), r * (CH + GY)
+        return PAD + c * (CW + GX), PAD + r * (CH + GY)
 
     def center(self, k):
         ox, oy = self.origin(k)
@@ -797,7 +915,7 @@ class Chapter:
         self.cells = []
         for k, b in enumerate(self.blocks):
             ox, oy = self.origin(k)
-            col = (self.first and k == 0) or (k in n_color)
+            col = (self.first and k == 0) or (k in n_color) or b.get('cta', False)
             items, fb, ft = build_cell(b, k, ox, oy, col)
             self.cells.append(items)
             self.focus[k] = (fb, ft)
@@ -805,11 +923,12 @@ class Chapter:
                 (r0, c0), (r1, c1) = self.snake[k - 1], self.snake[k]
                 px, py = self.origin(k - 1)
                 if r0 == r1:
-                    y = py + 330
-                    a = (px + CW - 60, y, ox + 60, y) if c1 > c0 else (px + 60, y, ox + CW - 60, y)
+                    y = py + 340
+                    # mũi tên nằm gọn trong khoảng hở GX=460, không lòi vào khung ô đang xem
+                    a = (px + CW + 85, y, ox - 85, y) if c1 > c0 else (px - 85, y, ox + CW + 85, y)
                 else:
-                    x = px + CW // 2 + (300 if c0 == self.cols - 1 else -300)
-                    a = (x, py + CH - 30, x, oy + 40)
+                    x = px + CW // 2 + (240 if c0 == self.cols - 1 else -240)
+                    a = (x, py + CH + 125, x, oy - 145)
                 self.conns[k] = arrow(*a)
         self.all = [it for c in self.cells for it in c] + list(self.conns.values())
 
@@ -833,7 +952,7 @@ class Chapter:
         for k, items in enumerate(self.cells):
             hook = self.first and k == 0
             if hook:                                            # chữ ô đầu hiện sẵn: giữ người xem từ giây đầu
-                txt = [it for it in items[1:] if it.kind == 'line' and it.weight > 0.31 and it.layer.shape[0] > 60 and it.hand]
+                txt = [it for it in items[1:] if it.kind == 'line' and it.weight > 0.30 and it.layer.shape[0] > 38 and it.hand]
                 for it in txt:
                     it.t0 = it.t1 = -1.0
                 draw = [it for it in items if it not in txt]
@@ -855,13 +974,13 @@ class Chapter:
             if ft and not self.blocks[k]['cta']:
                 x0 = min(i.x for i in fb); y0 = min(i.y for i in fb)
                 x1 = max(i.x + i.layer.shape[1] for i in fb); y1 = max(i.y + i.layer.shape[0] for i in fb)
-                # khung nhìn thấy được: ngang W, dọc từ mép dưới dải tên (VIEW0) đến mép trên phụ đề (VIEW1)
-                fs = min(1.75, 0.94 * W / max(1, x1 - x0), (VIEW1 - VIEW0) / max(1, y1 - y0))
+                # phóng nhẹ tinh tế (tối đa 1.12x) để khung hình luôn sang và không bị cắt mép
+                fs = min(1.12, 0.94 * W / max(1, x1 - x0), (VIEW1 - VIEW0) / max(1, y1 - y0))
                 f0 = max(0.0, min(i.t0 for i in ft)) - 0.15
-                f1 = min(max(i.t1 for i in ft) + 0.9, self.ends[k] - 0.45)
-                if f1 - f0 > 0.6:
+                f1 = min(max(i.t1 for i in ft) + 0.95, self.ends[k] - 0.45)
+                if f1 - f0 > 0.6 and fs > 1.02:
                     self.fev[k] = (f0, f1, (x0 + x1) / 2, (y0 + y1) / 2 - ((VIEW0 + VIEW1) / 2 - SCY) / fs, fs)
-        self.s_full = min(1000 / self.BW, 1080 / self.BH)
+        self.s_full = min(980 / max(1, self.BW - 2 * PAD), 1140 / max(1, self.BH - 2 * PAD))
         for it in self.all:
             if it.t0 < 0:
                 over(self.board, it.layer, it.x, it.y); it.baked = True
@@ -869,31 +988,28 @@ class Chapter:
     def camera(self, t):
         full = (self.BW / 2, self.BH / 2, self.s_full)
         n = len(self.blocks)
-        z0 = self.ends[-1]
         cta = self.blocks[-1]['cta']
-        last_main = n - 2 if cta else n - 1
-        if cta and self.starts[n - 1] - 0.0 <= t:                   # ô kết: vào viết lời kêu gọi rồi lùi ra
+        last_main = n - 2 if (cta and n >= 2) else n - 1
+        if cta and n >= 2 and self.starts[n - 1] <= t:
             zin = self.starts[n - 1]
             if t < zin + 0.55:
-                return lerp(full, self.center(n - 1) + (1.0,), ease((t - (zin)) / 0.55))
-            if t < self.ends[n - 1]:
-                return self.center(n - 1) + (1.0,)
-            return self.center(n - 1) + (1.0,)                    # giữ máy ở ô kết để đọc rõ hotline
+                return lerp(full, self.center(n - 1) + (1.0,), ease((t - zin) / 0.55))
+            return self.center(n - 1) + (1.0,)
         if t >= self.ends[last_main]:
             zout = self.ends[last_main]
-            return lerp(self.center(last_main) + (1.0,), full, ease((t - zout) / 1.1))
+            return lerp(self.center(last_main) + (1.0,), full, ease((t - zout) / 1.0))
         k = max(i for i, s in enumerate(self.starts) if s <= t + 1e-6)
         dur = max(0.5, self.ends[k] - self.starts[k])
-        c = self.center(k) + (1.0 + 0.04 * ease((t - self.starts[k]) / dur),)
-        if k > 0 and t < self.starts[k] + 0.5:
-            return lerp(self.center(k - 1) + (1.0,), self.center(k) + (1.0,), ease((t - self.starts[k]) / 0.5))
+        c = self.center(k) + (1.0 + 0.028 * ease((t - self.starts[k]) / dur),)
+        if k > 0 and t < self.starts[k] + 0.52:
+            return lerp(self.center(k - 1) + (1.0,), self.center(k) + (1.0,), ease((t - self.starts[k]) / 0.52))
         fe = self.fev.get(k)
         if fe:
             f0, f1, fx, fy, fs = fe
-            if f0 <= t <= f1 + 0.4:
-                w = 1 - (1 - min(1.0, (t - f0) / 0.32)) ** 3
+            if f0 <= t <= f1 + 0.45:
+                w = ease((t - f0) / 0.42)
                 if t > f1:
-                    w *= 1 - ease((t - f1) / 0.4)
+                    w *= 1 - ease((t - f1) / 0.45)
                 c = lerp(c, (fx, fy, fs), w)
         return c
 
@@ -933,40 +1049,30 @@ class Chapter:
 
 # =========================================================== ảnh bìa cho TikTok / Reels / Shorts
 def make_cover(b, title, outpath):
-    """Ảnh bìa 9:16. Lưới hồ sơ TikTok chỉ hiện phần giữa 3:4 (y 240..1680), nên chữ và hình đặt gọn trong đó;
-    đáy phần đó tối dần để số lượt xem màu trắng đọc rõ."""
+    """Ảnh bìa 9:16 sạch, hiện đại, không logo và không nhãn thừa; chữ và hình nằm gọn trong khung 3:4 giữa."""
     im = Image.fromarray(paper(W, H, seed=7)).convert('RGBA')
-    d = ImageDraw.Draw(im)
-    # nhãn chủ đề
-    t = KB.khong_dau(title + ' ' + b['say'])
-    tag = 'DU HỌC ĐÀI LOAN' if 'dai loan' in t else ('DU HỌC HÀN QUỐC' if ('han quoc' in t or 'topik' in t) else 'CHUYỆN DU HỌC')
-    if b.get('image', '').startswith('truong/') or re.search(r'\btap \d+', t):
-        tag = 'MỖI NGÀY MỘT TRƯỜNG'
-    f = F(46, 'ExtraBold'); tw = d.textlength(tag, font=f)
-    d.rounded_rectangle(((W - tw) / 2 - 36, 300, (W + tw) / 2 + 36, 376), radius=38, fill=BLUE)
-    d.text(((W - tw) / 2, 310), tag, font=f, fill='white')
-    # tiêu đề viết tay thật to
-    big = hand_text(b['big'], 190 if len(b['big']) <= 10 else 150, RED, 980)
-    y = 410
-    im.alpha_composite(Image.fromarray(big), ((W - big.shape[1]) // 2, y)); y += int(big.shape[0] * 0.9)
+    # tiêu đề lớn sắc nét
+    big = hand_text(b['big'], 128 if len(b['big']) <= 12 else 104, RED, 940, weight='ExtraBold')
+    y = 330
+    im.alpha_composite(Image.fromarray(big), ((W - big.shape[1]) // 2, y)); y += big.shape[0] + 18
+    ul = underline(min(820, big.shape[1] + 24), RED, 11)
+    im.alpha_composite(Image.fromarray(ul), ((W - ul.shape[1]) // 2, y)); y += 36
     if b['small']:
-        sm = hand_text(b['small'], 104, INK, 980)
-        im.alpha_composite(Image.fromarray(sm), ((W - sm.shape[1]) // 2, y)); y += sm.shape[0]
-    # hình màu
+        sm = hand_text(b['small'], 68, SLATE, 920, weight='SemiBold')
+        im.alpha_composite(Image.fromarray(sm), ((W - sm.shape[1]) // 2, y)); y += sm.shape[0] + 24
+    # hình màu nổi bật
     if b.get('image') and b['image'] != 'logo' and not b['image'].startswith('@'):
         pic = Image.open(A + (b['image'] if b['image'].startswith('truong/') else 'kho/' + b['image'] + '.png')).convert('RGBA')
         room = 1560 - y - 20
-        k = min(900 / pic.width, room / pic.height)
+        k = min(880 / pic.width, room / pic.height)
         if k > 0.2:
             pic = pic.resize((int(pic.width * k), int(pic.height * k)), Image.LANCZOS)
             im.alpha_composite(pic, ((W - pic.width) // 2, y + 10))
-    # đáy tối dần (chỗ TikTok in số lượt xem) + logo
-    g = np.zeros((H, W, 4), np.uint8); g[:, :, :3] = (24, 34, 70)
-    al = np.zeros(H, np.float32); al[1440:1700] = np.linspace(0, 0.78, 260); al[1700:] = 0.78
+    # đáy tối dần nhẹ để số lượt xem màu trắng đọc rõ (không logo)
+    g = np.zeros((H, W, 4), np.uint8); g[:, :, :3] = (22, 26, 36)
+    al = np.zeros(H, np.float32); al[1480:1720] = np.linspace(0, 0.72, 240); al[1720:] = 0.72
     g[:, :, 3] = (al[:, None] * 255).astype(np.uint8)
     im.alpha_composite(Image.fromarray(g))
-    logo = Image.open(A + 'logo.png').convert('RGBA'); logo.thumbnail((170, 150))
-    im.alpha_composite(logo, (W - logo.width - 60, 1500))
     im.convert('RGB').save(outpath, quality=92)
     return outpath
 
@@ -1056,15 +1162,16 @@ def make(job, outdir):
     blocks = [b for b in d['blocks'] if b['say'] or b['big']]
     if not blocks:
         raise RuntimeError('Kịch bản trống.')
-    if not any(b['cta'] for b in blocks):
-        blocks.append({'big': 'Xưởng Video', 'small': '', 'num': None, 'img': 'logo', 'cta': True,
-                       'say': 'Cần tư vấn, inbox Xưởng Video nhé.'})
-    cta = [b for b in blocks if b['cta']][-1]
-    blocks = [b for b in blocks if not b['cta']] + [cta]           # ô kết luôn ở cuối
+    # nếu kịch bản có ô @logo thì đưa xuống cuối làm ô kết (nhưng KHÔNG chèn logo.png, chọn hình phù hợp thay thế)
+    ctas = [b for b in blocks if b['cta']]
+    if ctas:
+        blocks = [b for b in blocks if not b['cta']] + [ctas[-1]]
     used = []
     school = d.get('school') or job.get('school') or ''
     for b in blocks:
-        b['image'] = 'logo' if b['cta'] else ('@' + b['kind'] if b.get('kind') else KB.pick_image(b, used, school))
+        if b.get('img') == 'logo':
+            b['img'] = None
+        b['image'] = ('@' + b['kind']) if b.get('kind') else KB.pick_image(b, used, school)
         used.append(b['image'])
     if school:                                                     # ảnh thật chưa dùng: đặt vào các ô chưa có ảnh trường
         rest = [p['file'] for p in KB.school_photos(school).values() if p['file'] not in used and not p['logo']]
@@ -1080,10 +1187,8 @@ def make(job, outdir):
     phone = (job['phone'] if 'phone' in job else DEFAULT_PHONE).strip()
     want_cta = job.get('cta', True)
     last = blocks[-1]
-    if want_cta or phone:                                          # ô kết luôn: tên kênh + hotline (nếu có)
-        if not re.match(r'(?i)\s*(bình luận|comment)\s+\S', last['big']):    # "Bình luận ...": giữ từ khóa trên bảng
-            last['big'] = last['big'].strip() or 'Xưởng Video'
-        last['small'] = phone or last['small']
+    if phone:
+        last['small'] = phone
     if want_cta:                                                   # tự thêm lời nhắc thả tim / lưu / theo dõi nếu chưa có
         low = last['say'].lower()
         if 'theo dõi' not in low and 'thả tim' not in low:
@@ -1092,28 +1197,29 @@ def make(job, outdir):
     wavs = tts_all(say_txt, job.get('voice') or d.get('voice') or 'auto:nam', work)
     clips = [trim(read_wav(w)) for w in wavs]
     # ---- chia chương
-    main = blocks[:-1]
+    has_cta = bool(blocks[-1]['cta'] and len(blocks) >= 2)
+    main = blocks[:-1] if has_cta else blocks
     nch = max(1, math.ceil(len(main) / PER_CHAPTER))
     per = math.ceil(len(main) / nch) if main else 0
     chapters = []
     for c in range(nch):
         part = main[c * per:(c + 1) * per]
-        if c == nch - 1:
+        if has_cta and c == nch - 1:
             part = part + [blocks[-1]]
         chapters.append(Chapter(part, c == 0, c == nch - 1))
     # ---- dòng thời gian âm thanh
     sr = 44100
     t = LEAD
     timeline = []                                                  # (block index, start, end)
-    sfx = []
+    sfx = []                                                       # (thời điểm, kiểu 'glide' | 'slide')
     bi = 0
     audio = [np.zeros(int(LEAD * sr), np.float32)]
     for ci, ch in enumerate(chapters):
         ch.t_begin = t - (LEAD if ci == 0 else 0.0)
         times = []
         for k, b in enumerate(ch.blocks):
-            if b['cta']:
-                sfx.append(t)
+            if b['cta'] and k > 0:
+                sfx.append((t, 'glide'))
                 pad = np.zeros(int(OVERVIEW * sr), np.float32); audio.append(pad); t += OVERVIEW
             clip = clips[bi]
             times.append((t, t + len(clip) / sr))
@@ -1122,24 +1228,24 @@ def make(job, outdir):
             audio.append(np.zeros(int(GAP * sr), np.float32)); t += GAP
             bi += 1
         if not ch.last:
-            sfx.append(t)                                          # lùi máy ra
-            sfx.append(t + OVERVIEW + 0.45 - 0.55)                 # trượt sang bảng mới
+            sfx.append((t, 'glide'))                               # lùi máy nhẹ
+            sfx.append((t + OVERVIEW - 0.12, 'slide'))             # lật sang bảng mới (êm, rõ ràng)
             audio.append(np.zeros(int((OVERVIEW + 0.45) * sr), np.float32)); t += OVERVIEW + 0.45
         ch.times = times
         ch.t_end = t
         log(f'Chương {ci + 1}: {ch.t_begin:.1f}s → {t:.1f}s')
-    TAIL = 0.2 + POP0 + 3 * POPD + 1.3 if want_cta else 1.4       # đủ chỗ cho 4 biểu tượng bật ra
-    t_icons = t + 0.2                                              # ngay sau câu kêu gọi
+    TAIL = 0.2 + POP0 + 3 * POPD + 1.1 if want_cta else 1.0        # đủ chỗ cho 4 biểu tượng bật ra
+    t_icons = t + 0.15                                             # ngay sau câu kết
     total = t + TAIL
     tail = np.zeros(int(TAIL * sr), np.float32)
     if want_cta:
         for i in range(len(ICONS)):
-            a0 = int((0.2 + POP0 + i * POPD) * sr); snd = pop_sound(sr, i)
+            a0 = int((0.15 + POP0 + i * POPD) * sr); snd = pop_sound(sr, i)
             tail[a0:a0 + len(snd)] += snd[:len(tail) - a0]
     audio.append(tail)
     mix = np.concatenate(audio)
-    for st in sfx:                                                 # tiếng vút nhẹ lấp khoảng lặng khi lùi máy / sang bảng
-        a0 = int(st * sr); w_ = whoosh(sr)[:max(0, len(mix) - a0)]
+    for st, style in sfx:                                          # tiếng lướt gió / chuyển slide êm chuẩn studio
+        a0 = max(0, int(st * sr)); w_ = whoosh(sr, style=style)[:max(0, len(mix) - a0)]
         mix[a0:a0 + len(w_)] += w_
     VOICE_ONLY[0] = mix.copy()
     nhac = job.get('nhac', 'nhe_nhang')
@@ -1153,13 +1259,15 @@ def make(job, outdir):
     voice_wav = os.path.join(work, 'voice.wav')
     with wave.open(voice_wav, 'wb') as w:
         w.setnchannels(1); w.setsampwidth(2); w.setframerate(sr); w.writeframes(pcm.tobytes())
-    # ---- dựng bảng
+    # ---- dựng bảng (mặc định tô màu tất cả các ô để video sinh động, chuyên nghiệp hơn)
+    mau_mode = job.get('mau') or 'het'
     for ci, ch in enumerate(chapters):
         log('Chương', ci + 1, ':', len(ch.blocks), 'ô')
         n = len(ch.blocks)
-        colored = {n - 2} if ch.last and n >= 3 else set()
-        if job.get('mau') == 'het':                                # tô màu tất cả các ô (trừ ô kết)
-            colored = {k for k, b in enumerate(ch.blocks) if not b['cta']}
+        if mau_mode == 'it':
+            colored = {n - 2} if ch.last and n >= 3 else set()
+        else:
+            colored = set(range(n))
         ch.build(colored)
         ch.schedule(ch.times)
     # ---- phụ đề: từng cụm, chia thời gian theo độ dài chữ
@@ -1187,45 +1295,50 @@ def make(job, outdir):
     HAND, HAND_C = load_hand('hand'), load_hand('hand_to')
     out_mp4 = os.path.join(outdir, 'video.mp4')
     n = int(total * FPS)
-    ff = subprocess.Popen([FF, '-v', 'error', '-y', '-f', 'rawvideo', '-pix_fmt', 'rgb24', '-s', f'{W}x{H}', '-r', str(FPS),
+    only = job.get('_frames')
+    ff = None if only else subprocess.Popen([FF, '-v', 'error', '-y', '-f', 'rawvideo', '-pix_fmt', 'rgb24', '-s', f'{W}x{H}', '-r', str(FPS),
                            '-i', '-', '-i', voice_wav, '-c:v', 'libx264', '-preset', 'veryfast', '-crf', '20',
                            '-pix_fmt', 'yuv420p', '-c:a', 'aac', '-b:a', '160k', '-af', 'loudnorm=I=-14:TP=-1.5:LRA=11',
                            '-shortest', '-movflags', '+faststart', out_mp4], stdin=subprocess.PIPE)
-    only = job.get('_frames')
     cover = None
     for fi in ([x if x >= 0 else n + x for x in only] if only else range(n)):
         tm = fi / FPS
         ci = max(i for i, ch in enumerate(chapters) if ch.t_begin <= tm + 1e-6)
         ch = chapters[ci]
         fr, hand = ch.frame(tm)
-        if ci + 1 < len(chapters) and tm > ch.t_end - 0.55:        # sang bảng mới: trượt ngang
+        if ci + 1 < len(chapters) and tm > ch.t_end - 0.55:        # sang bảng mới: trượt mượt có bóng mép trang
             u = ease((tm - (ch.t_end - 0.55)) / 0.55)
             nx_, _ = chapters[ci + 1].frame(chapters[ci + 1].t_begin)
             off = int(W * u)
-            fr = np.concatenate([fr[:, off:], nx_[:, :off]], axis=1) if off > 0 else fr
+            if off > 0:
+                fr = np.concatenate([fr[:, off:], nx_[:, :off]], axis=1)
+                seam = W - off
+                sw = min(36, seam)
+                if sw > 0:
+                    sh = np.linspace(1.0, 0.88, sw, dtype=np.float32)[None, :, None]
+                    fr[:, seam - sw:seam] = (fr[:, seam - sw:seam].astype(np.float32) * sh).astype(np.uint8)
             hand = None
         if hand:
             im, sh, tip = HAND if hand[0] != 'color' else HAND_C
             hx, hy = hand[1] - tip[0] + hand[3] * 16, hand[2] - tip[1] - hand[3] * 30
             over(fr, sh, int(hx + 22), int(hy + 30)); over(fr, im, int(hx), int(hy))
-        over(fr, TB, 0, 0); over(fr, BB, 0, 1360)
+        over(fr, TB, 0, 0); over(fr, BB, 0, 1420)
         s = sub_at(tm)
         if s:
             sb = subtitle_img(*s)
-            over(fr, sb, 520 - sb.shape[1] // 2, SUB_Y)
-        if want_cta and tm > t_icons:                              # 4 biểu tượng bật lần lượt + tiếng tách
+            over(fr, sb, (W - sb.shape[1]) // 2, SUB_Y)
+        if want_cta and tm > t_icons:                              # 4 biểu tượng bật lần lượt + chuông gỗ nhẹ
             draw_icons(fr, tm - t_icons)
-        cv2.rectangle(fr, (80, 1600), (960, 1612), (230, 225, 215), -1)
-        cv2.rectangle(fr, (80, 1600), (80 + max(12, int(880 * min(1, tm / total))), 1612), OR, -1)
         if only:
-            Image.fromarray(fr).resize((540, 960)).save(os.path.join(outdir, f'thu_{fi:05d}.jpg'), quality=85)
+            Image.fromarray(fr).resize((540, 960)).save(os.path.join(outdir, f'thu_{fi:05d}.jpg'), quality=88)
             continue
         ff.stdin.write(fr.tobytes())
         if cover is None and tm >= 2.6:
             cover = fr.copy()
         if fi % 300 == 0:
             log(f'Khung {fi}/{n}')
-    ff.stdin.close(); ff.wait()
+    if ff is not None:
+        ff.stdin.close(); ff.wait()
     title = d.get('title') or blocks[0]['big']
     try:
         make_cover(blocks[0], title, os.path.join(outdir, 'bia.jpg'))
