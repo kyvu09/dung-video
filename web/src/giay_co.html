@@ -585,7 +585,7 @@ function renderImgPanel() {
     const desc = esc((draft && draft.desc) || anhMap[id] || id.replace(/_/g, ' '));
     const src = (draft && draft.mattedUrl) || (IMG_OBJ[id] ? IMG_OBJ[id].src : (has ? `/gc/anh/${SAVED_FILES.get(id)}` : ''));
     const statusHtml = draft && draft.busy
-      ? `<span class="tag draft"><span class="spin"></span>Đang vẽ nháp...</span>`
+      ? `<span class="tag draft"><span class="spin"></span>Đang viết prompt & vẽ...</span>`
       : hasDraftImg
         ? `<span class="tag draft">Bản nháp · chưa lưu</span>`
         : draft && draft.err
@@ -604,12 +604,19 @@ function renderImgPanel() {
           <b>@${id}</b>
           ${statusHtml}
         </div>
-        <input type="text" id="desc-${id}" value="${desc}" placeholder="Mô tả 1 đồ vật đơn lập vẽ tay có màu..." style="font-size:13px;padding:6px 8px;margin-bottom:6px">
+        <input type="text" id="desc-${id}" value="${desc}" placeholder="Mô tả ngắn (Việt/Anh) — AI tự viết prompt vẽ chuẩn..." style="font-size:13px;padding:6px 8px;margin-bottom:6px">
         <div class="row">${actionsHtml}</div>
         ${draft && draft.err ? `<div class="warn" style="margin-top:6px">${esc(draft.err)}</div>` : ''}
       </div>
     </div>`;
   }).join('');
+}
+
+function getContextForImg(id) {
+  if (!TL || !TL.kb || !TL.kb.canh) return ($('topic') ? $('topic').value : '').trim();
+  const rx = new RegExp(`@?\\b${id}\\b`, 'i');
+  const hits = TL.kb.canh.filter(c => rx.test(c.hienRaw || '')).map(c => c.loi).filter(Boolean);
+  return (hits.length ? hits.join(' | ') : (TL.kb.ten || '')).slice(0, 400);
 }
 
 async function aiDraftOne(id, customDesc) {
@@ -619,10 +626,13 @@ async function aiDraftOne(id, customDesc) {
   $('aiErr').innerHTML = '';
   renderImgPanel();
   try {
-    const seed = Math.floor(Math.random() * 2147483640) + 1;
-    const r = await api('/api/gc/ve', { method: 'POST', body: JSON.stringify({ id, mo_ta, seed, steps: 6 }) });
+    const r = await api('/api/gc/ve', {
+      method: 'POST',
+      body: JSON.stringify({ id, mo_ta, ngu_canh: getContextForImg(id), steps: 6 }),
+    });
     const matted = await matteDataUrl(r.dataUrl, true);
-    DRAFTS.set(id, { desc: mo_ta, mattedUrl: matted.dataUrl, ext: matted.ext, seed: r.seed, prompt: r.prompt, busy: false, err: '' });
+    // tự điền lại prompt tiếng Anh AI vừa viết vào ô mô tả để bạn thấy rõ AI đã hiểu đúng ý gì
+    DRAFTS.set(id, { desc: r.prompt || mo_ta, mattedUrl: matted.dataUrl, ext: matted.ext, prompt: r.prompt, busy: false, err: '' });
     loadImgObj(id, matted.dataUrl);
   } catch (e) {
     DRAFTS.set(id, { ...prev, desc: mo_ta, busy: false, err: e.message });
@@ -696,14 +706,14 @@ async function genCustomImg() {
   const mo_ta = $('newDesc').value.trim();
   if (id.length < 2 || mo_ta.length < 2) return alert('Nhập mã ảnh (VD: ca_phe) và mô tả 1 đồ vật trước.');
   const b = $('newAiBtn'); b.disabled = true;
-  $('newImgMsg').innerHTML = '<span class="spin"></span>AI đang vẽ bản nháp có màu (~4–6 giây)...';
+  $('newImgMsg').innerHTML = '<span class="spin"></span>AI đang viết prompt tiếng Anh chuẩn & vẽ nháp có màu (~5–7 giây)...';
   try {
-    const seed = Math.floor(Math.random() * 2147483640) + 1;
-    const r = await api('/api/gc/ve', { method: 'POST', body: JSON.stringify({ id, mo_ta, seed, steps: 6 }) });
+    const ngu_canh = ($('topic').value + ' ' + $('idea').value).trim().slice(0, 360);
+    const r = await api('/api/gc/ve', { method: 'POST', body: JSON.stringify({ id, mo_ta, ngu_canh, steps: 6 }) });
     const matted = await matteDataUrl(r.dataUrl, true);
-    DRAFTS.set(id, { desc: mo_ta, mattedUrl: matted.dataUrl, ext: matted.ext, seed: r.seed, prompt: r.prompt, busy: false, err: '' });
+    DRAFTS.set(id, { desc: r.prompt || mo_ta, mattedUrl: matted.dataUrl, ext: matted.ext, prompt: r.prompt, busy: false, err: '' });
     loadImgObj(id, matted.dataUrl);
-    $('newImgMsg').innerHTML = `<div class="ok">Đã tạo bản nháp <b>@${id}</b> phía trên — xem trước rồi bấm <b>✅ Lưu vào kho</b> hoặc <b>↻ Vẽ lại</b>!</div>`;
+    $('newImgMsg').innerHTML = `<div class="ok">Đã viết prompt <i>"${esc(r.prompt || mo_ta)}"</i> và tạo bản nháp <b>@${id}</b> phía trên — xem trước rồi bấm <b>✅ Lưu vào kho</b> hoặc <b>↻ Vẽ lại</b>!</div>`;
   } catch (e) { $('newImgMsg').innerHTML = `<div class="warn">${esc(e.message)}</div>`; }
   b.disabled = false;
 }
@@ -836,11 +846,10 @@ async function aiMatchCurrentScene(forceNew) {
         </div>
       </div>`;
     } else {
-      $('scStatus').innerHTML = `<div class="ok"><span class="spin"></span>AI đề xuất <b>@${esc(g.id)}</b> (${esc(g.mo_ta_vi)}) — đang vẽ nháp miễn phí bằng Flux (~4–6 giây)...</div>`;
-      const seed = Math.floor(Math.random() * 2147483640) + 1;
-      const v = await api('/api/gc/ve', { method: 'POST', body: JSON.stringify({ id: g.id, mo_ta: g.mo_ta_en || g.mo_ta_vi, seed, steps: 6 }) });
+      $('scStatus').innerHTML = `<div class="ok"><span class="spin"></span>AI đề xuất <b>@${esc(g.id)}</b> (${esc(g.mo_ta_vi)}) — đang viết prompt & vẽ nháp bằng Flux (~5–7 giây)...</div>`;
+      const v = await api('/api/gc/ve', { method: 'POST', body: JSON.stringify({ id: g.id, mo_ta: g.mo_ta_en || g.mo_ta_vi, ngu_canh: c.loi, steps: 6 }) });
       const matted = await matteDataUrl(v.dataUrl, true);
-      SCENE_DRAFT = { sceneIdx: ci, ...g, da_co: false, mattedUrl: matted.dataUrl, ext: matted.ext, seed: v.seed };
+      SCENE_DRAFT = { sceneIdx: ci, ...g, mo_ta_en: v.prompt || g.mo_ta_en || g.mo_ta_vi, da_co: false, mattedUrl: matted.dataUrl, ext: matted.ext };
       $('scStatus').innerHTML = `<div class="ok">Đã vẽ xong bản nháp <b>@${esc(g.id)}</b> — ${esc(g.ly_do || g.mo_ta_vi)}</div>`;
       renderSceneDraftCard();
     }
@@ -871,12 +880,12 @@ async function rerollSceneDraft() {
   if (!SCENE_DRAFT) return;
   const b = $('scRerollBtn'); if (b) { b.disabled = true; b.textContent = 'Đang vẽ lại...'; }
   try {
-    const seed = Math.floor(Math.random() * 2147483640) + 1;
-    const v = await api('/api/gc/ve', { method: 'POST', body: JSON.stringify({ id: SCENE_DRAFT.id, mo_ta: SCENE_DRAFT.mo_ta_en || SCENE_DRAFT.mo_ta_vi, seed, steps: 6 }) });
+    const sc = TL && TL.canh[SCENE_DRAFT.sceneIdx];
+    const v = await api('/api/gc/ve', { method: 'POST', body: JSON.stringify({ id: SCENE_DRAFT.id, mo_ta: SCENE_DRAFT.mo_ta_en || SCENE_DRAFT.mo_ta_vi, ngu_canh: (sc && sc.loi) || '', steps: 6 }) });
     const matted = await matteDataUrl(v.dataUrl, true);
     SCENE_DRAFT.mattedUrl = matted.dataUrl;
     SCENE_DRAFT.ext = matted.ext;
-    SCENE_DRAFT.seed = v.seed;
+    SCENE_DRAFT.mo_ta_en = v.prompt || SCENE_DRAFT.mo_ta_en;
     renderSceneDraftCard();
   } catch (e) {
     $('scStatus').innerHTML = `<div class="warn">${esc(e.message)}</div>`;

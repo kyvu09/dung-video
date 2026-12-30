@@ -938,7 +938,15 @@ function parse(text) {
       cur = { kieu: LAYOUT_MAP[kRaw] || 'don', loi: '', hienRaw: '' };
       continue;
     }
-    const mm = line.match(/^([^:]{2,16}):\s*(.*)$/);
+    const cleanLine = line.replace(/^[-•*]\s*/, '');
+    const bareImg = cleanLine.match(/^@([a-z0-9_]+)\s*=\s*(.+)$/i);
+    if (bareImg) {
+      const id = bareImg[1].toLowerCase();
+      kb.anh[id] = bareImg[2].trim();
+      if (!OBJECTS.has(id)) kb.anhRieng[id] = bareImg[2].trim();
+      continue;
+    }
+    const mm = cleanLine.match(/^([^:]{2,16}):\s*(.*)$/);
     if (mm) {
       const k = khongDau(mm[1]).trim(), v = mm[2].trim();
       if (!cur) {
@@ -947,8 +955,8 @@ function parse(text) {
         else if (k === 'giong') kb.giong = v;
         else if (k === 'nhac') kb.nhac = khongDau(v).replace(/\s+/g, '_') || 'tat';
         else if (k === 'phu de') kb.phude = !/^(tat|khong|0|no|off)$/.test(khongDau(v));
-        else if (k === 'anh') {
-          const am = v.match(/^@?([a-z0-9_]+)\s*=\s*(.+)$/i);
+        else if (k === 'anh' || k === 'hinh anh') {
+          const am = v.match(/^@?([a-z0-9_]+)\s*[:=]\s*(.+)$/i);
           if (am) {
             const id = am[1].toLowerCase();
             kb.anh[id] = am[2].trim();
@@ -959,8 +967,8 @@ function parse(text) {
       }
       if (k === 'loi' || k === 'ke' || k === 'doc') { cur.loi = (cur.loi ? cur.loi + ' ' : '') + v; continue; }
       if (k === 'hien' || k === 'hinh' || k === 'bo cuc') { cur.hienRaw = (cur.hienRaw ? cur.hienRaw + ' ; ' : '') + v; continue; }
-      if (k === 'anh') {
-        const am = v.match(/^@?([a-z0-9_]+)\s*=\s*(.+)$/i);
+      if (k === 'anh' || k === 'hinh anh') {
+        const am = v.match(/^@?([a-z0-9_]+)\s*[:=]\s*(.+)$/i);
         if (am) {
           const id = am[1].toLowerCase();
           kb.anh[id] = am[2].trim();

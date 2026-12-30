@@ -602,15 +602,48 @@ export default {
         const b = await req.json();
         const id = String(b.id || '').toLowerCase().replace(/[^a-z0-9_]/g, '_').replace(/^_|_$/g, '').slice(0, 40);
         const moTa = String(b.mo_ta || '').trim().slice(0, 300);
+        const nguCanh = String(b.ngu_canh || '').trim().slice(0, 420);
         const steps = Math.max(4, Math.min(8, Number(b.steps) || 6));
-        if (id.length < 2 || moTa.length < 2) return err('Cần nhập tên ảnh và mô tả ngắn.');
-        // dịch mô tả tiếng Việt sang tiếng Anh súc tích để Flux vẽ chuẩn xác hơn
-        let subj = moTa;
-        if (/[^\x00-\x7F]/.test(moTa)) {
-          const tr = await goiAI(env, `Translate this single object visual description into concise English (max 15 words, concrete visual details only, no quotes, no explanation): ${moTa}`, t => t.trim().length > 2 && t.trim().length < 200);
-          if (tr.t) subj = tr.t.replace(/^["']|["']$/g, '').trim();
+        if (id.length < 2 && moTa.length < 2) return err('Cần nhập tên ảnh và mô tả ngắn.');
+
+        // BƯỚC 1: AI Prompt Engineer tự hiểu tiếng Việt có dấu / KHÔNG DẤU + ngữ cảnh câu LỜI -> sinh mô tả tiếng Anh chuẩn 1 đồ vật đơn lập
+        const hasViAccent = /[àáảãạăằắẳẵặâầấẩẫậèéẻẽẹêềếểễệìíỉĩịòóỏõọôồốổỗộơờớởỡợùúủũụưừứửữựỳýỷỹỵđ]/i.test(moTa);
+        const hasViAscii = /\b(nguoi|khong|chiec|canh|trong|truoc|sau|dang|nhung|mot|nhieu|duoc|nhu|voi|cho|khi|nay|thay|buoc|vach|thuyen|xoay|chan|xac|tuong|hinh|cua|khep|dong|dau|chay|dung|ngoi|nhin|hoc|lam|viec|cuoc|doi|suy|nghi|tinh|cam|tien|bac|sach)\b/i.test(moTa);
+        const hasEnVisual = /\b(with|wooden|metal|metallic|glass|ceramic|coral|teal|golden|cobalt|yellow|crimson|glowing|floating|simple|classic|modern|vintage|minimalist|open|closed|ajar|swirling|tumbling|stepping|bright|vibrant|polished|sturdy|curved|stacked|sparkling|whirlpool|sailboat|footprints|dice|toolbox|wrench|doorway|compass|lantern|hourglass|lighthouse|ribbon|trophy|mountain|bridge|arrow)\b/i.test(moTa);
+        const isAlreadyRichEnglish = !!b.raw_prompt
+          || (moTa.split(/\s+/).length >= 6 && !hasViAccent && !hasViAscii && hasEnVisual
+              && moTa.toLowerCase() !== id.replace(/_/g, ' '));
+
+        const cleanPeOut = raw => String(raw || '')
+          .replace(/[“”]/g, '"').replace(/[‘’]/g, "'").replace(/[—–]/g, '-')
+          .split(/\r?\n/).map(x => x.trim()).filter(Boolean)
+          .map(x => x.replace(/^[-*•\d.)\s]+/, '').replace(/^(prompt|subject|description|output)\s*:\s*/i, '').replace(/^["'`]+|["'`]+$/g, '').replace(/\.$/, '').trim())
+          .find(x => x.length >= 6 && x.length <= 220 && !/[àáảãạăằắẳẵặâầấẩẫậèéẻẽẹêềếểễệìíỉĩịòóỏõọôồốổỗộơờớởỡợùúủũụưừứửữựỳýỷỹỵđ]/i.test(x)) || '';
+
+        let subj = moTa || id.replace(/_/g, ' ');
+        if (!isAlreadyRichEnglish) {
+          const pePrompt = `You are an expert AI visual prompt engineer for minimalist flat hand-drawn educational icons.
+Decode the asset ID and user input (IMPORTANT: the input is very often UNACCENTED Vietnamese! Examples: "xuc xac" = pair of tumbling game dice, "dong xoay" = swirling blue whirlpool vortex, "con thuyen" = small wooden sailboat gliding on gentle wave, "canh cua khep" = slightly ajar wooden door with warm golden light shining through, "dau chan" = pair of stepping footprints moving forward, "nguoi dung truoc vach" = bold starting line ribbon with running shoe stepping forward).
+
+Asset ID: @${id}
+User input: "${moTa || id.replace(/_/g, ' ')}"
+${nguCanh ? `Scene narration context (Vietnamese): "${nguCanh}"` : ''}
+
+Write ONE concise, concrete English visual description (8 to 18 words) of ONE single iconic physical object that clearly symbolizes this idea.
+Rules:
+- Describe ONLY concrete shapes, colors, and visual details of one isolated physical object.
+- Never put words, letters, numbers, or labels on the object.
+- Never depict human stick figures or full complex rooms.
+- Output ONLY one single plain ASCII English line, no quotes, no prefix, no explanation.`;
+          const tr = await goiAI(env, pePrompt, t => !!cleanPeOut(t));
+          const peClean = cleanPeOut(tr.t);
+          if (peClean) subj = peClean;
         }
-        const prompt = `Flat 2D hand-inked spot icon of ONE single isolated ${subj}; uniform bold dark blue-gray ink outline (#24303C), clean flat marker fills strictly using coral red (#E6544F), teal green (#2E9B88), golden yellow (#E8B339) and cobalt blue (#4C72C4); simple charming minimalist explainer icon style matching a cohesive hand-drawn icon set; centered with generous empty margin on pure solid flat #FFFFFF white background; strictly NO sketchbook, NO notebook, NO spiral binding, NO paper page, NO desk, NO wooden table, NO playing card, NO frame, NO border, NO text, NO numbers, NO letters, NO realistic metal stock photo style, NO 3D render, NO drop shadow`;
+        // dọn các từ hay khiến Flux vẽ nhầm sổ lò xo / bàn gỗ
+        subj = subj.replace(/\b(sketchbook|notebook|spiral\s*binding|paper\s*page|wooden\s*desk)\b/gi, '').replace(/\s{2,}/g, ' ').trim();
+
+        // BƯỚC 2: Prompt thuần khẳng định (positive-only!) cho Flux Schnell để tránh rò rỉ từ khóa phủ định
+        const prompt = `Clean 2D flat hand-inked spot icon of ONE isolated ${subj} floating centered on a plain pure solid #FFFFFF white background, bold uniform dark slate-navy ink contour outline, smooth flat marker fills in coral red, teal green, golden yellow and cobalt blue, minimalist modern educational icon illustration, generous empty pure white space all around`;
         let res;
         try {
           res = await env.AI.run('@cf/black-forest-labs/flux-1-schnell', { prompt, steps });
@@ -623,7 +656,7 @@ export default {
         }
         const b64 = res && res.image;
         if (!b64) return err('AI chưa trả về ảnh, thử bấm Vẽ lại sau vài giây.', 502);
-        // Trả về bản NHÁP (chưa commit lên GitHub) để trình duyệt tách nền trắng & người dùng duyệt trước khi Lưu
+        // Trả về bản NHÁP kèm prompt tiếng Anh AI đã viết để hiển thị ngay trên giao diện
         return json({ ok: true, draft: true, id, steps, prompt: subj, dataUrl: `data:image/jpeg;base64,${b64}` });
       }
       if (p === '/api/gc/goi-y' && req.method === 'POST') {
