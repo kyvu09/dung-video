@@ -3617,5 +3617,14 @@
    "micro"
   ],
   "may_ve": 1
+ },
+ "ve_cay_but_quyen_sach_may_tinh": {
+  "ten": "cây bút và quyển sách và máy tính",
+  "tu_khoa": [
+   "bút",
+   "quyển sách",
+   "máy tính"
+  ],
+  "may_ve": 1
  }
 }
