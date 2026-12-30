@@ -879,7 +879,7 @@ function parseHien(kieu, raw, anhMap, anhRiengMap, warnArr, sceneIdx) {
 }
 
 function loiCua(kb) {
-  return kb.canh.map(c => ({ giong: kb.giong || 'Hải Đăng', noi: c.loi || '' }));
+  return kb.canh.map(c => ({ giong: kb.giong || 'Hải Đăng', loi: c.loi || '' }));
 }
 
 // ---------------- dựng timeline + điểm âm thanh (SFX) ----------------
