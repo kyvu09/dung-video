@@ -263,7 +263,7 @@ def dung(job, out):
             assert ff.wait() == 0, 'ffmpeg lỗi'
 
         bia_ngang = 1 if ban[0][1] == 1 else 0
-        bia = pg.evaluate('ng=>{const c=document.getElementById("c");c.width=ng?1920:1080;c.height=ng?1080:1920;GC.bia(c.getContext("2d"),tl);return c.toDataURL("image/jpeg",0.92)}', bia_ngang)
+        bia = pg.evaluate('ng=>{const c=document.getElementById("c");c.width=ng?1920:1080;c.height=ng?1080:1920;GC.bia(c.getContext("2d"),tl,{imgs:window.IMGS});return c.toDataURL("image/jpeg",0.92)}', bia_ngang)
         open(os.path.join(out, 'bia.jpg'), 'wb').write(base64.b64decode(bia.split(',')[1]))
         b.close()
         if loi_js:

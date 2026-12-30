@@ -543,19 +543,20 @@ export default {
         }
         return json({ ok: true });
       }
-      // ---------- GIẤY CỔ (phong cách Stay Growth: stickman nét chì, từ khóa nhấn đỏ, AI vẽ phác thảo) ----------
+      // ---------- SỔ TAY VẼ TAY (/giay-co): nền giấy sáng #FBF8F0, đồ vật có màu trong suốt, duyệt nháp AI ----------
       if (p === '/gc/may_ve.js' || p === '/gc/mau.txt') {
         const [f, ct] = p === '/gc/may_ve.js' ? ['giay_co/may_ve.js', 'text/javascript; charset=utf-8'] : ['giay_co/MAU_IQ.txt', 'text/plain; charset=utf-8'];
         const r = await rawFile(env, f);
         if (!r.ok) return new Response('Không có', { status: 404 });
         return new Response(r.body, { headers: { 'content-type': ct, 'cache-control': 'private, max-age=60' } });
       }
-      let gc = p.match(/^\/gc\/anh\/([a-z0-9_]+)\.(jpg|png|webp)$/i);
+      let gc = p.match(/^\/gc\/anh\/([a-z0-9_]+)\.(jpg|jpeg|png|webp)$/i);
       if (gc) {
-        const r = await rawFile(env, `giay_co/anh/${gc[1]}.${gc[2].toLowerCase()}`);
+        const ext = gc[2].toLowerCase();
+        const r = await rawFile(env, `giay_co/anh/${gc[1]}.${ext}`);
         if (!r.ok) return new Response('Không có ảnh', { status: 404 });
-        const ct = gc[2].toLowerCase() === 'png' ? 'image/png' : gc[2].toLowerCase() === 'webp' ? 'image/webp' : 'image/jpeg';
-        return new Response(r.body, { headers: { 'content-type': ct, 'cache-control': 'private, max-age=300' } });
+        const ct = ext === 'png' ? 'image/png' : ext === 'webp' ? 'image/webp' : 'image/jpeg';
+        return new Response(r.body, { headers: { 'content-type': ct, 'cache-control': 'private, max-age=3600' } });
       }
       if (p === '/api/gc/anh' && req.method === 'GET') {
         const ds = await ghJson(env, '/contents/giay_co/anh') || [];
@@ -565,20 +566,35 @@ export default {
         const b = await req.json();
         const id = String(b.id || '').toLowerCase().replace(/[^a-z0-9_]/g, '_').replace(/^_|_$/g, '').slice(0, 40);
         if (id.length < 2) return err('Tên ảnh phải dài ít nhất 2 ký tự (chữ không dấu, số, _).');
-        const b64 = String(b.b64 || '').replace(/^data:image\/[a-z+]+;base64,/i, '');
-        if (b64.length < 500 || b64.length > 8e6) return err('Ảnh không hợp lệ hoặc quá nặng.');
-        const path = `giay_co/anh/${id}.jpg`;
+        const raw = String(b.b64 || '');
+        const dm = raw.match(/^data:image\/(png|webp|jpeg|jpg);base64,/i);
+        let ext = String(b.ext || (dm ? dm[1] : 'png')).toLowerCase().replace(/[^a-z]/g, '');
+        if (ext === 'jpeg') ext = 'jpg';
+        if (!['png', 'webp', 'jpg'].includes(ext)) ext = 'png';
+        const b64 = raw.replace(/^data:image\/[a-z0-9+.-]+;base64,/i, '');
+        if (b64.length < 300 || b64.length > 8e6) return err('Ảnh không hợp lệ hoặc quá nặng (tối đa ~6 MB).');
+        const path = `giay_co/anh/${id}.${ext}`;
         const old = await ghJson(env, `/contents/${path}`);
-        const r = await gh(env, `/contents/${path}`, { method: 'PUT', body: JSON.stringify({ message: `Giấy cổ: ảnh ${id}`, content: b64, sha: old && old.sha || undefined }) });
+        const r = await gh(env, `/contents/${path}`, { method: 'PUT', body: JSON.stringify({ message: `Sổ tay vẽ tay: lưu ảnh ${id}.${ext}`, content: b64, sha: old && old.sha || undefined }) });
         if (!r.ok) return err('Không lưu được ảnh lên GitHub: ' + r.status, 502);
-        return json({ ok: true, id, file: `${id}.jpg` });
+        // dọn file cũ nếu trước đó lưu khác đuôi (VD .jpg cũ khi chuyển sang .webp/.png trong suốt)
+        for (const alt of ['webp', 'png', 'jpg']) {
+          if (alt === ext) continue;
+          const stale = await ghJson(env, `/contents/giay_co/anh/${id}.${alt}`);
+          if (stale && stale.sha) {
+            await gh(env, `/contents/giay_co/anh/${id}.${alt}`, { method: 'DELETE', body: JSON.stringify({ message: `Sổ tay vẽ tay: dọn bản cũ ${id}.${alt}`, sha: stale.sha }) });
+          }
+        }
+        return json({ ok: true, id, file: `${id}.${ext}` });
       }
       if (p === '/api/gc/anh/xoa' && req.method === 'POST') {
         const id = String((await req.json()).id || '').toLowerCase().replace(/[^a-z0-9_]/g, '');
         if (!id) return err('Thiếu tên ảnh.');
-        const path = `giay_co/anh/${id}.jpg`;
-        const cur = await ghJson(env, `/contents/${path}`);
-        if (cur && cur.sha) await gh(env, `/contents/${path}`, { method: 'DELETE', body: JSON.stringify({ message: `Giấy cổ: xóa ảnh ${id}`, sha: cur.sha }) });
+        for (const ext of ['webp', 'png', 'jpg', 'jpeg']) {
+          const path = `giay_co/anh/${id}.${ext}`;
+          const cur = await ghJson(env, `/contents/${path}`);
+          if (cur && cur.sha) await gh(env, `/contents/${path}`, { method: 'DELETE', body: JSON.stringify({ message: `Sổ tay vẽ tay: xóa ảnh ${id}.${ext}`, sha: cur.sha }) });
+        }
         return json({ ok: true });
       }
       if (p === '/api/gc/ve' && req.method === 'POST') {
@@ -586,25 +602,30 @@ export default {
         const b = await req.json();
         const id = String(b.id || '').toLowerCase().replace(/[^a-z0-9_]/g, '_').replace(/^_|_$/g, '').slice(0, 40);
         const moTa = String(b.mo_ta || '').trim().slice(0, 300);
-        const mau = !!b.mau;
+        const steps = Math.max(4, Math.min(8, Number(b.steps) || 6));
+        const seed = Number.isFinite(Number(b.seed)) && Number(b.seed) > 0 ? Math.floor(Number(b.seed)) : Math.floor(Math.random() * 2147483640) + 1;
         if (id.length < 2 || moTa.length < 2) return err('Cần nhập tên ảnh và mô tả ngắn.');
-        // nếu mô tả là tiếng Việt -> dịch ngắn sang tiếng Anh bằng LLM miễn phí để Flux vẽ chuẩn xác hơn
+        // dịch mô tả tiếng Việt sang tiếng Anh súc tích để Flux vẽ chuẩn xác hơn
         let subj = moTa;
         if (/[^\x00-\x7F]/.test(moTa)) {
-          const tr = await goiAI(env, `Translate this image description into a concise English visual subject (max 15 words, no quotes, no explanation): ${moTa}`, t => t.trim().length > 2 && t.trim().length < 200);
+          const tr = await goiAI(env, `Translate this single object visual description into concise English (max 15 words, concrete visual details only, no quotes, no explanation): ${moTa}`, t => t.trim().length > 2 && t.trim().length < 200);
           if (tr.t) subj = tr.t.replace(/^["']|["']$/g, '').trim();
         }
-        const prompt = mau
-          ? `Clean vintage pen-and-ink sketch illustration with subtle selective watercolor tint of ${subj}, crisp black contour outlines, Stay Growth YouTube explainer style, single isolated subject centered on pure flat #FFFFFF white background, wide empty white margin, no shading box, no paper texture, no frame, no border, no text, no watermark`
-          : `Clean minimalist hand-drawn black ink sketch engraving of ${subj}, Stay Growth YouTube explainer style, crisp bold black pen lines with light crosshatching, single isolated subject centered on pure flat #FFFFFF white background, wide empty white margin, pure white background with zero gray wash, no frame, no border, no text, no watermark`;
-        const res = await env.AI.run('@cf/black-forest-labs/flux-1-schnell', { prompt, steps: 4 });
+        const prompt = `Bright modern editorial hand-drawn sketchbook illustration of a single isolated ${subj}; clean slightly organic dark blue-gray ink outlines (#24303C), flat marker and light watercolor fills using a limited harmonious palette of coral red (#E6544F), teal green (#2E9B88), golden yellow (#E8B339), cobalt blue (#4C72C4) and crisp white highlights; centered, fully visible, generous empty white margin on a pure solid flat #FFFFFF white background; strictly no text, no letters, no numbers, no watermark, no frame, no border, no extra objects, no 3D render, no photorealism, no colored background, no paper texture, no heavy drop shadow`;
+        let res;
+        try {
+          res = await env.AI.run('@cf/black-forest-labs/flux-1-schnell', { prompt, steps, seed });
+        } catch (aiErr) {
+          const msg = String(aiErr && aiErr.message || aiErr);
+          if (/429|quota|limit|neuron|capacity/i.test(msg)) {
+            return err('Đã chạm hạn mức AI miễn phí hôm nay (10.000 Neurons/ngày trên Cloudflare Workers AI, tự đặt lại 00:00 UTC). Bạn có thể tự tải ảnh lên từ máy hoặc thử lại sau.', 429);
+          }
+          return err('AI vẽ gặp lỗi tạm thời: ' + msg.slice(0, 180), 502);
+        }
         const b64 = res && res.image;
-        if (!b64) return err('AI chưa trả về ảnh, thử lại sau vài giây.', 502);
-        const path = `giay_co/anh/${id}.jpg`;
-        const old = await ghJson(env, `/contents/${path}`);
-        const up = await gh(env, `/contents/${path}`, { method: 'PUT', body: JSON.stringify({ message: `Giấy cổ: AI vẽ ${id}`, content: b64, sha: old && old.sha || undefined }) });
-        if (!up.ok) return err('AI đã vẽ nhưng không lưu được lên GitHub: ' + up.status, 502);
-        return json({ ok: true, id, file: `${id}.jpg`, prompt: subj, dataUrl: `data:image/jpeg;base64,${b64}` });
+        if (!b64) return err('AI chưa trả về ảnh, thử bấm Vẽ lại sau vài giây.', 502);
+        // Trả về bản NHÁP (chưa commit lên GitHub) để trình duyệt tách nền trắng & người dùng duyệt trước khi Lưu
+        return json({ ok: true, draft: true, id, seed, steps, prompt: subj, dataUrl: `data:image/jpeg;base64,${b64}` });
       }
       if (p === '/api/gc/tao' && req.method === 'POST') {
         const d = await req.json(), script = String(d.script || '');

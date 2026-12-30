@@ -3,19 +3,19 @@
 <head>
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover">
-<title>Giấy cổ · Xưởng Video</title>
+<title>Sổ tay vẽ tay · Xưởng Video</title>
 <link rel="apple-touch-icon" href="/apple-touch-icon.png">
 <link rel="icon" type="image/png" href="/icon-180.png">
 <link rel="manifest" href="/manifest.webmanifest">
-<meta name="theme-color" content="#b8894c">
+<meta name="theme-color" content="#fbf8f0">
 <style>
   @font-face{font-family:"GC Chu";src:url("/kc/chu.ttf");font-weight:100 900}
   @font-face{font-family:"GC Tay";src:url("/kc/tay.ttf")}
-  :root{--bg:#f6efe2;--card:#fffdf9;--line:#e3d5be;--ink:#1b1612;--muted:#6e5e4b;--red:#dc1e26;--gold:#b68342;--gold2:#8f6229}
+  :root{--bg:#f6f2e8;--paper:#fbf8f0;--card:#ffffff;--line:#e4ddd0;--ink:#24303c;--muted:#64748b;--red:#e6544f;--teal:#2e9b88;--gold:#e8b339;--blue:#4c72c4}
   *{box-sizing:border-box}
   html,body{margin:0;background:var(--bg);color:var(--ink);font:15px/1.5 -apple-system,"Segoe UI",Roboto,Arial,sans-serif;max-width:100%;overflow-x:hidden}
-  header{background:#fffdf9;border-bottom:1px solid var(--line);padding:12px 18px;display:flex;align-items:center;gap:10px;position:sticky;top:0;z-index:5}
-  header b{font-size:18px;color:var(--gold2)}
+  header{background:#ffffff;border-bottom:1px solid var(--line);padding:12px 18px;display:flex;align-items:center;gap:10px;position:sticky;top:0;z-index:5}
+  header b{font-size:18px;color:var(--ink)}
   header small{color:var(--muted);font-size:13px}
   main{max-width:1520px;margin:0 auto;padding:14px}
   .grid{display:grid;gap:14px}
@@ -27,53 +27,61 @@
   label{display:block;font-size:13px;font-weight:600;color:var(--muted);margin:10px 0 4px}
   input[type=text],input[type=password],textarea,select{width:100%;font:inherit;font-size:15px;padding:10px 12px;border:1px solid var(--line);border-radius:10px;background:#fff;color:var(--ink)}
   textarea{resize:vertical;min-height:90px}
-  #kb{min-height:340px;font:14px/1.55 ui-monospace,Menlo,Consolas,monospace}
+  #kb{min-height:330px;font:14px/1.55 ui-monospace,Menlo,Consolas,monospace}
   .row{display:flex;gap:8px;flex-wrap:wrap;align-items:center}
   .btn{border:0;border-radius:10px;padding:11px 16px;font:700 15px inherit;background:var(--red);color:#fff;cursor:pointer;text-decoration:none;display:inline-flex;align-items:center;justify-content:center;gap:6px}
-  .btn.gold{background:var(--gold2)}.btn.ghost{background:#fff;color:var(--ink);border:1.5px solid var(--line)}
+  .btn.teal{background:var(--teal)}.btn.blue{background:var(--blue)}.btn.ghost{background:#fff;color:var(--ink);border:1.5px solid var(--line)}
   .btn.sm{padding:7px 11px;font-size:13px;border-radius:8px}
   .btn:disabled{opacity:.5;cursor:default}
   .chip{border:1px solid var(--line);background:#fff;border-radius:999px;padding:7px 13px;font:600 13px inherit;cursor:pointer;color:var(--ink)}
   .chip.on{background:var(--ink);color:#fff;border-color:var(--ink)}
   .muted{color:var(--muted);font-size:13px}
-  .warn{background:#fff3e0;border:1px solid #f0c27b;color:#7a4400;border-radius:10px;padding:8px 11px;font-size:13px;margin-top:8px}
-  .ok{background:#e9f7ed;border:1px solid #9fd5ae;color:#1b5e2e;border-radius:10px;padding:8px 11px;font-size:13px;margin-top:8px}
+  .warn{background:#fff7ed;border:1px solid #fed7aa;color:#9a3412;border-radius:10px;padding:8px 11px;font-size:13px;margin-top:8px}
+  .ok{background:#ecfdf5;border:1px solid #a7f3d0;color:#065f46;border-radius:10px;padding:8px 11px;font-size:13px;margin-top:8px}
   .hide{display:none!important}
   #login{max-width:380px;margin:12vh auto}
   /* khung xem thử trực tiếp */
-  .stage{background:#d4b383;border-radius:14px;overflow:hidden;border:1px solid var(--line);position:relative;cursor:pointer;display:flex;align-items:center;justify-content:center}
+  .stage{background:var(--paper);border-radius:14px;overflow:hidden;border:1px solid var(--line);position:relative;cursor:pointer;display:flex;align-items:center;justify-content:center}
   .stage canvas{display:block;width:100%;height:auto;max-height:54vh;object-fit:contain}
   .stage.doc canvas{max-width:290px;margin:0 auto}
   .playbar{display:flex;align-items:center;gap:8px;margin-top:8px}
   .playbar input[type=range]{flex:1;accent-color:var(--red)}
   .scenes{display:flex;gap:5px;flex-wrap:wrap;margin-top:8px;max-height:92px;overflow:auto}
-  .scenes button{border:1px solid var(--line);background:#fff;border-radius:8px;padding:4px 8px;font-size:12px;cursor:pointer}
+  .scenes button{border:1px solid var(--line);background:#fff;border-radius:8px;padding:4px 8px;font-size:12px;cursor:pointer;color:var(--ink)}
   .scenes button.on{background:var(--red);color:#fff;border-color:var(--red)}
-  /* quản lý ảnh AI / tải lên */
-  .imgbox{border:1px solid var(--line);border-radius:12px;padding:10px;margin-top:8px;background:#faf4e8}
-  .imgrow{display:flex;gap:10px;align-items:flex-start;padding:8px 0;border-bottom:1px solid var(--line)}
+  /* quản lý ảnh minh họa & duyệt nháp AI */
+  .imgbox{border:1px solid var(--line);border-radius:12px;padding:12px;margin-top:10px;background:var(--paper)}
+  .imgrow{display:flex;gap:10px;align-items:flex-start;padding:9px 0;border-bottom:1px solid var(--line)}
   .imgrow:last-child{border-bottom:0;padding-bottom:0}
-  .imgrow img,.imgrow .ph{width:76px;height:76px;border-radius:10px;object-fit:contain;background:#ecd5ab;border:1px solid var(--line);flex:none;display:flex;align-items:center;justify-content:center;font-size:11px;color:var(--muted);text-align:center}
-  .imgrow .thumb{width:76px;height:76px;border-radius:10px;background:radial-gradient(circle,#f4e5c8,#cfa872);border:1px solid var(--line);flex:none;overflow:hidden;display:flex;align-items:center;justify-content:center;padding:4px}
-  .imgrow .thumb img{width:100%;height:100%;object-fit:contain;mix-blend-mode:multiply;border:0;background:none;border-radius:0}
+  .imgrow .ph{width:82px;height:82px;border-radius:12px;background:#f3ede0;border:1.5px dashed #d5cbb8;flex:none;display:flex;align-items:center;justify-content:center;font-size:11px;color:var(--muted);text-align:center;padding:4px}
+  .imgrow .thumb{width:82px;height:82px;border-radius:12px;background:var(--paper);border:1.5px solid var(--line);flex:none;overflow:hidden;display:flex;align-items:center;justify-content:center;padding:6px;box-shadow:inset 0 0 0 1px rgba(255,255,255,.6)}
+  .imgrow .thumb.draft{border-color:var(--gold);box-shadow:0 0 0 2px rgba(232,179,57,.28)}
+  .imgrow .thumb img{width:100%;height:100%;object-fit:contain}
   .imgrow .meta{flex:1;min-width:0}
-  .tag{display:inline-block;font-size:11px;font-weight:700;padding:2px 7px;border-radius:6px;background:#f2e2c4;color:var(--gold2)}
-  .tag.ok{background:#e2f5e7;color:#1b6b32;margin:0;border:0}
-  .tag.miss{background:#fde8e8;color:var(--red)}
+  .tag{display:inline-block;font-size:11px;font-weight:700;padding:2px 8px;border-radius:999px;background:#f1ece1;color:var(--ink)}
+  .tag.ok{background:#e6f6f2;color:#146c5c;margin:0;border:0}
+  .tag.draft{background:#fef3c7;color:#92400e}
+  .tag.miss{background:#fee2e2;color:#b91c1c}
+  /* thư viện 20 đồ vật gốc */
+  .vatgrid{display:grid;grid-template-columns:repeat(auto-fill,minmax(78px,1fr));gap:6px;margin-top:8px}
+  .vatcard{background:var(--paper);border:1px solid var(--line);border-radius:10px;padding:6px 4px;text-align:center;cursor:pointer;transition:border-color .15s}
+  .vatcard:hover{border-color:var(--teal)}
+  .vatcard img{width:46px;height:46px;object-fit:contain;display:block;margin:0 auto 4px}
+  .vatcard code{font-size:11px;color:var(--ink);display:block;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
   /* danh sách video đã dựng */
   .ds .item{display:flex;gap:10px;align-items:center;padding:10px 0;border-bottom:1px solid var(--line)}
-  .ds .item img{width:96px;height:56px;object-fit:cover;border-radius:8px;background:#d8bb8c;flex:none}
+  .ds .item img{width:96px;height:56px;object-fit:cover;border-radius:8px;background:var(--paper);border:1px solid var(--line);flex:none}
   .ds .item .t{flex:1;min-width:0;font-size:14px}
-  .spin{display:inline-block;width:15px;height:15px;border:2.5px solid #e5d5bc;border-top-color:var(--red);border-radius:50%;animation:sp .9s linear infinite;vertical-align:-2px;margin-right:6px}
+  .spin{display:inline-block;width:15px;height:15px;border:2.5px solid #e4ddd0;border-top-color:var(--red);border-radius:50%;animation:sp .9s linear infinite;vertical-align:-2px;margin-right:6px}
   @keyframes sp{to{transform:rotate(360deg)}}
   .refgrid{display:flex;flex-wrap:wrap;gap:4px;margin-top:6px}
-  .refgrid code{background:#f2e7d3;border-radius:6px;padding:2px 6px;font-size:12px;cursor:pointer}
-  .refgrid code:hover{background:#e5d0ad}
+  .refgrid code{background:#f1ece1;border-radius:6px;padding:2px 7px;font-size:12px;cursor:pointer}
+  .refgrid code:hover{background:#e4ddd0}
 </style>
 </head>
 <body>
 <div id="login" class="card hide">
-  <h2>Xưởng Video · Giấy cổ</h2>
+  <h2>Xưởng Video · Sổ tay vẽ tay</h2>
   <label>Mật khẩu</label>
   <input type="password" id="pw" autocomplete="current-password">
   <p><button class="btn" onclick="login()">Vào</button> <span id="loginMsg" class="muted"></span></p>
@@ -81,19 +89,19 @@
 
 <div id="app" class="hide">
 <header>
-  <b>Giấy cổ</b>
-  <small>Phong cách Stay Growth · Người que nét chì, từ khóa nhấn đỏ, ảnh AI hòa trộn giấy cổ</small>
+  <b>Sổ tay vẽ tay</b>
+  <small>Nền giấy sáng ấm · Đồ vật vẽ tay có màu, từ khóa san hô & highlight vàng, duyệt nháp AI trước khi lưu</small>
 </header>
 <main>
   <div class="grid">
     <!-- BƯỚC 1 -->
     <div class="card">
       <h2><span>1</span>Lấy câu lệnh viết kịch bản</h2>
-      <p class="muted">Nhập chủ đề, bấm chép câu lệnh rồi dán vào ChatGPT, Gemini hoặc Claude để viết đúng bố cục động + từ khóa nhấn đỏ.</p>
+      <p class="muted">Nhập chủ đề, bấm chép câu lệnh rồi dán vào ChatGPT, Gemini hoặc Claude để viết đúng 6 bố cục chuẩn với 20 đồ vật vẽ tay có màu (không dùng stickman).</p>
       <label>Chủ đề video</label>
-      <input type="text" id="topic" placeholder="VD: 5 thói quen giúp tăng IQ nhanh chóng">
+      <input type="text" id="topic" placeholder="VD: 5 thói quen nâng cấp tư duy mỗi ngày">
       <label>Ý tưởng hoặc dàn ý riêng (không bắt buộc)</label>
-      <textarea id="idea" placeholder="VD: Nói về hiệu ứng Zeigarnik, thói quen đặt câu hỏi, đọc sách, viết ghi chú, tránh lướt điện thoại..."></textarea>
+      <textarea id="idea" placeholder="VD: Quy tắc 1% mỗi ngày, so sánh lướt điện thoại và lập lịch, quy trình đọc - ghi chép - sáng tạo..."></textarea>
       <label>Độ dài mục tiêu</label>
       <div class="row" id="lens">
         <button class="chip" data-s="60">1 phút</button>
@@ -102,7 +110,7 @@
         <button class="chip" data-s="300">5 phút</button>
       </div>
       <label style="display:flex;gap:8px;align-items:center;font-weight:500;color:var(--ink);margin-top:12px">
-        <input type="checkbox" id="useAiImg" checked style="width:18px;height:18px"> Cho phép AI gợi ý thêm hình minh họa riêng (@ảnh) ngoài người que
+        <input type="checkbox" id="useAiImg" checked style="width:18px;height:18px"> Cho phép AI gợi ý thêm đồ vật riêng (@tên_ảnh) ngoài 20 hình có sẵn
       </label>
       <p class="row" style="margin-top:12px">
         <button class="btn" onclick="copyPrompt()">Chép câu lệnh cho AI</button>
@@ -111,47 +119,48 @@
       </p>
       <div id="copyMsg" class="muted"></div>
 
-      <details style="margin-top:12px">
-        <summary style="cursor:pointer;font-weight:700;font-size:13px">Tra nhanh tư thế người que & biểu tượng có sẵn (bấm để chép)</summary>
-        <p class="muted" style="margin:6px 0 2px"><b>Tư thế người que động (26):</b></p>
-        <div class="refgrid" id="refPoses"></div>
-        <p class="muted" style="margin:8px 0 2px"><b>Biểu tượng phác thảo (18):</b></p>
-        <div class="refgrid" id="refIcons"></div>
-        <p class="muted" style="margin:8px 0 2px"><b>Kiểu bố cục cảnh (11):</b></p>
+      <details style="margin-top:12px" open>
+        <summary style="cursor:pointer;font-weight:700;font-size:13px">Kho 20 đồ vật có màu dựng sẵn (bấm để chép mã)</summary>
+        <div class="vatgrid" id="vatGrid"></div>
+        <p class="muted" style="margin:10px 0 2px"><b>6 kiểu bố cục chuẩn:</b></p>
         <div class="refgrid" id="refLayouts"></div>
       </details>
     </div>
 
     <!-- BƯỚC 2 -->
     <div class="card">
-      <h2><span>2</span>Dán kịch bản & Hình ảnh minh họa</h2>
+      <h2><span>2</span>Dán kịch bản & Duyệt hình minh họa</h2>
       <div class="row" style="margin-bottom:8px">
         <button class="btn sm" onclick="pasteMore()">Dán thêm</button>
-        <button class="btn ghost sm" onclick="loadSample()">Kịch bản mẫu (5 thói quen IQ)</button>
+        <button class="btn ghost sm" onclick="loadSample()">Kịch bản mẫu</button>
         <button class="btn ghost sm" onclick="$('kb').value='';parseAndDraw()">Xóa hết</button>
       </div>
       <textarea id="kb" spellcheck="false" oninput="parseAndDraw()" placeholder="Dán kịch bản vào đây..."></textarea>
       <div id="stat" class="muted" style="margin-top:6px"></div>
       <div id="warns"></div>
 
-      <!-- Quản lý ảnh riêng @ten_anh + AI vẽ nét chì -->
+      <!-- Quản lý ảnh riêng @ten_anh + Luồng Nháp -> Duyệt/Vẽ lại -> Lưu -->
       <div id="imgPanel" class="imgbox">
         <div class="row" style="justify-content:space-between">
-          <b style="font-size:14px">Hình ảnh minh họa riêng (@tên_ảnh)</b>
-          <button class="btn gold sm" id="aiAllBtn" onclick="drawAllMissing()">✨ AI vẽ tất cả hình thiếu</button>
+          <b style="font-size:14px">Hình minh họa riêng (@tên_ảnh)</b>
+          <div class="row">
+            <button class="btn blue sm hide" id="aiAllBtn" onclick="drawAllMissing()">✨ AI vẽ nháp hình thiếu</button>
+            <button class="btn teal sm hide" id="saveAllBtn" onclick="saveAllDrafts()">✅ Lưu tất cả nháp đạt</button>
+          </div>
         </div>
-        <p class="muted" style="margin:4px 0 6px">Ảnh AI vẽ miễn phí (Workers AI Flux) hoặc ảnh tải từ máy sẽ tự động hòa trộn mực chìm vào nền giấy cổ.</p>
+        <p class="muted" style="margin:4px 0 6px">AI vẽ bản <b>nháp</b> có màu & tự tách nền trắng để bạn xem ngay trên giấy sáng <code>#FBF8F0</code> — ưng ý mới bấm <b>Lưu vào kho</b> (giữ trong suốt PNG/WebP), chưa ưng bấm <b>Vẽ lại</b>.</p>
+        <div id="aiErr"></div>
         <div id="imgList"></div>
         <details style="margin-top:10px">
-          <summary style="cursor:pointer;font-size:13px;font-weight:700">+ Tạo hoặc tải thêm một ảnh minh họa mới</summary>
+          <summary style="cursor:pointer;font-size:13px;font-weight:700">+ Tạo hoặc tải thêm một đồ vật / ảnh mới</summary>
           <div style="margin-top:8px">
-            <input type="text" id="newId" placeholder="Mã ảnh không dấu (VD: einstein, bo_nao, dong_ho_cat)" style="margin-bottom:6px">
-            <input type="text" id="newDesc" placeholder="Mô tả cho AI vẽ nét chì (VD: chân dung Albert Einstein nét khắc cổ điển)" style="margin-bottom:6px">
+            <input type="text" id="newId" placeholder="Mã ảnh không dấu (VD: ca_phe, kim_tu_thap, ta_tay)" style="margin-bottom:6px">
+            <input type="text" id="newDesc" placeholder="Mô tả 1 đồ vật đơn lập (VD: tách cà phê nóng bốc khói vẽ tay có màu)" style="margin-bottom:6px">
             <label style="display:flex;gap:8px;align-items:center;margin:4px 0 8px;font-weight:500;color:var(--ink)">
-              <input type="checkbox" id="newColor" style="width:16px;height:16px"> Giữ chút màu chọn lọc (không tích = nét chì đen trắng cổ điển)
+              <input type="checkbox" id="newAutoMatte" checked style="width:16px;height:16px"> Tự tách nền trắng khi tải ảnh vẽ tay lên (bỏ tích nếu là ảnh chụp thật)
             </label>
             <div class="row">
-              <button class="btn gold sm" id="newAiBtn" onclick="genCustomImg()">✨ AI vẽ & lưu</button>
+              <button class="btn blue sm" id="newAiBtn" onclick="genCustomImg()">✨ AI vẽ nháp</button>
               <label class="btn ghost sm" style="margin:0;cursor:pointer">📁 Tải ảnh từ máy<input type="file" id="newFile" accept="image/*" style="display:none" onchange="uploadCustomImg(this)"></label>
             </div>
             <div id="newImgMsg" class="muted" style="margin-top:6px"></div>
@@ -199,7 +208,7 @@
           <div style="flex:1;min-width:140px">
             <label>Nhạc nền</label>
             <select id="nhac" onchange="saveCfg()">
-              <option value="tat">Tắt nhạc (giống video mẫu)</option>
+              <option value="tat">Tắt nhạc (rõ giọng & SFX)</option>
               <option value="nhe_nhang">Nhẹ nhàng</option>
               <option value="tram_lang">Trầm lắng</option>
               <option value="tuoi_sang">Tươi sáng</option>
@@ -217,7 +226,7 @@
       </div>
 
       <div class="card">
-        <h2>Phim Giấy cổ đã dựng</h2>
+        <h2>Phim Sổ tay vẽ tay đã dựng</h2>
         <div class="ds" id="dsList"><p class="muted">Đang tải...</p></div>
       </div>
     </div>
@@ -230,7 +239,10 @@ const $ = id => document.getElementById(id);
 const esc = s => String(s || '').replace(/[&<>"]/g, c => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;' }[c]));
 const VOICES = ['Hải Đăng', 'Thiện Minh', 'Quốc Tuấn', 'Phạm Tuyên', 'Xuân Vĩnh', 'Thanh Bình', 'Minh Đức', 'Đoan Trang', 'Ngọc Huyền', 'Trúc Ly', 'Ngọc Linh', 'Quỳnh Anh', 'Mai Anh'];
 let LEN = 120, TL = null, PLAYING = false, CUR_T = 0, LAST_TS = 0, PV_MODE = 'ngang';
-let SAVED_IMGS = new Set(), IMG_OBJ = {}, POLL_TM = null;
+let SAVED_FILES = new Map(); // id -> exact filename (e.g. dong_ho.webp)
+let IMG_OBJ = {};            // id -> Image loaded on canvas
+let DRAFTS = new Map();      // id -> { mattedUrl, ext, seed, prompt, busy, err }
+let POLL_TM = null;
 
 async function api(path, opt = {}) {
   const r = await fetch(path, { ...opt, headers: { 'content-type': 'application/json', ...(opt.headers || {}) } });
@@ -270,66 +282,68 @@ function fmtT(s) {
   return `${Math.floor(s / 60)}:${String(s % 60).padStart(2, '0')}`;
 }
 
-// ---------------- câu lệnh cho AI ----------------
+// ---------------- câu lệnh Bước 1 (đúng 6 bố cục chuẩn + 20 đồ vật có màu, KHÔNG stickman) ----------------
 function buildPrompt() {
   const topic = $('topic').value.trim() || '(chủ đề của bạn)';
   const idea = $('idea').value.trim();
-  const scenes = Math.max(8, Math.round(LEN / 7.5));
+  const scenes = Math.max(7, Math.round(LEN / 8));
   const words = Math.round(LEN * 3.1);
   const td = window.GC.tuDien();
   const aiRule = $('useAiImg').checked
-    ? `- Khi cảnh nhắc đến nhân vật nổi tiếng (Einstein, Edison, Tesla…), đồ vật đặc thù, hoặc hình ảnh minh họa sinh động ngoài danh sách người que/icon, HÃY chủ động đặt mã ảnh @ten_khong_dau trong dòng HIỆN và khai báo mô tả tiếng Anh ngắn gọn, trực quan ở đầu kịch bản theo dạng:\n  ẢNH: @einstein = Albert Einstein vintage black ink engraving portrait\n  (Khuyên dùng 3–6 ảnh riêng @... cho các cảnh đắt giá để video phong phú như kênh Stay Growth; máy sẽ tự vẽ nét chì miễn phí bằng AI.)`
-    : `- Chỉ dùng các tư thế người que và biểu tượng có sẵn trong danh sách bên dưới, không tạo mã @ảnh mới.`;
+    ? `- Ưu tiên dùng 20 đồ vật có sẵn bên dưới. Nếu chủ đề cần vật thể riêng đặc thù chưa có trong danh sách, đặt mã @ten_khong_dau trong dòng HIỆN và khai báo mô tả 1 đồ vật đơn lập (bằng tiếng Anh ngắn, KHÔNG yêu cầu chữ/số trong ảnh) ngay đầu kịch bản:\n  ẢNH: @ca_phe = steaming ceramic coffee cup on saucer\n  (Khuyên dùng tối đa 2–4 ảnh @... mới mỗi video để duyệt nháp nhanh gọn.)`
+    : `- Chỉ sử dụng đúng 20 đồ vật có sẵn bên dưới, không tạo mã @ảnh mới.`;
 
-  return `Bạn là biên kịch kiêm đạo diễn video phong cách "Stay Growth" (nền giấy cổ, người que nét chì vẽ tay động, từ khóa gõ máy chữ nhấn màu đỏ, không phụ đề thừa).
+  return `Bạn là biên kịch kiêm đạo diễn video phong cách "Sổ tay vẽ tay hiện đại" (nền giấy sáng ấm, đồ vật vẽ tay có màu tươi tắn, từ khóa nhấn đỏ san hô & bút highlight vàng, KHÔNG dùng nhân vật stickman).
 Hãy viết kịch bản video tiếng Việt về chủ đề: ${topic}
 ${idea ? 'Gợi ý / Dàn ý thêm: ' + idea + '\n' : ''}Độ dài mục tiêu: khoảng ${LEN} giây (~${scenes} cảnh, tổng lời đọc khoảng ${words} tiếng).
 
-QUY TẮC ĐỊNH DẠNG (bắt buộc giữ chính xác để phần mềm tự động dựng phim):
+QUY TẮC ĐỊNH DẠNG (giữ chính xác để phần mềm tự động dựng phim):
 1. Phần đầu kịch bản:
-TÊN: <Tiêu đề hấp dẫn>
+TÊN: <Tiêu đề ngắn gọn, thu hút>
 KHUNG: ${$('khung').value}
 GIỌNG: ${$('giong').value}
 NHẠC: ${$('nhac').value}
 PHỤ ĐỀ: ${$('phude').checked ? 'bat' : 'tat'}
-${$('useAiImg').checked ? '(Nếu có dùng ảnh riêng thì khai báo các dòng "ẢNH: @ma_anh = mô tả ngắn bằng tiếng Anh" ngay dưới đây)\n' : ''}
+${$('useAiImg').checked ? '(Nếu có đồ vật riêng ngoài 20 hình sẵn thì khai báo: "ẢNH: @ma_anh = mô tả ngắn tiếng Anh")\n' : ''}
 2. Mỗi cảnh cách nhau 1 dòng trống, gồm ĐÚNG 3 dòng:
---- CẢNH: <kiểu bố cục>
-LỜI: <1–2 câu lời đọc tự nhiên, ngắn gọn, súc tích, không ký tự đặc biệt>
-HIỆN: <các phần tử hiển thị khớp với lời đọc>
+--- CẢNH: <1 trong 6 kiểu bố cục bên dưới>
+LỜI: <1–2 câu lời đọc tự nhiên, súc tích, không ký tự đặc biệt>
+HIỆN: <đồ vật và từ khóa khớp với lời đọc>
 
-3. CÁC KIỂU BỐ CỤC (thay đổi luân phiên để video cực cuốn, không lặp 1 kiểu liên tiếp):
-- tiêu đề: 1–2 dòng chữ nhấn đỏ toàn màn hình (VD: HIỆN: *Điều* Ít Ai Biết Về IQ)
-- mục: thẻ mở đầu từng ý/thói quen (VD: HIỆN: Thói quen số *1.* | *Họ* Luôn Tò Mò)
-- trái phải: 2 phần tử trái | phải (VD: HIỆN: chi_phai | *Sự* Thật?  hoặc  HIỆN: luot_dt | • *Cần* Hơn Bao Giờ Hết)
-- vòng cung: 1 hình ở giữa -> 2 mũi tên cong ôm lên từ khóa (VD: HIỆN: nao -> *Lời* Đồn?)
-- rẽ nhánh: 1 hình gốc trái -> 2 nhánh phải (VD: HIỆN: dau_nao -> doc_sach ; viet_bai)
-- quy trình: chuỗi mũi tên 1 hoặc 2 hàng (VD: HIỆN: dna -> leo_thang ; nao -> dao_kho_bau)
-- hàng ngang: 2–3 chân dung, đám mây suy nghĩ hoặc hình bật lần lượt (VD: HIỆN: dam_may:*Hoạt* Động Ra Sao? | dam_may:*Làm* Sao Tốt Hơn?  hoặc  HIỆN: @einstein | @edison | @disney)
-- tỏa tròn: 1 hình trung tâm -> 3–4 biểu tượng bật vòng cung xung quanh (VD: HIỆN: nao -> sach, video, nao_den, bong_den)
-- tăng trưởng: hình trung tâm + 2 mũi tên xanh bắn lên 2 bên (VD: HIỆN: da_man_hinh + tang_truong)
-- gạch bỏ: hình/bảng chữ + dấu X đỏ quẹt ngang (VD: HIỆN: giang_bang:THÀNH CÔNG + dau_x)
-- đơn: 1 cảnh người que lớn, có thể kèm chữ ngắn bên trên (VD: HIỆN: nam_sofa | *Đừng* Ngừng Học)
+3. CHỈ DÙNG ĐÚNG 6 KIỂU BỐ CỤC CHUẨN (luân phiên đa dạng, không lặp 1 kiểu liên tiếp):
+- tiêu đề: Mở đầu hoặc mở chương lớn (1 dòng chính, hoặc 2 dòng: dòng phụ | dòng chính).
+  VD: HIỆN: *5 Thói Quen* Nâng Cấp Tư Duy
+  VD: HIỆN: Nguyên tắc *số 1* | ==Tập Trung== Sâu
+- đơn: 1 điểm nhấn tập trung (tự nhận 3 dạng):
+  (a) 1 đồ vật lớn (+ hiệu ứng tùy chọn "+ dau_x" hoặc "+ tang_truong"): HIỆN: bac_thang + tang_truong
+  (b) Đồ vật | câu chữ ngắn: HIỆN: muc_tieu | Chọn *một* mục tiêu rồi làm ==đến nơi đến chốn==
+  (c) Con số nổi bật | giải thích ngắn: HIỆN: 1% | ==Tiến bộ== *mỗi ngày*
+- so sánh: Đối chiếu 2 cột Sai ❌ và Đúng ✅ (có thể kèm nhãn ngắn sau dấu " : ").
+  VD: HIỆN: sai=dien_thoai : Lướt mạng vô định | dung=lich : *Chủ động* đặt lịch
+- quy trình: Chuỗi 2–3 bước nối bằng mũi tên cong "->" (có thể viết 2 hàng cách nhau bằng ";").
+  VD: HIỆN: sach -> but_so -> bong_den
+- tỏa tròn: 1 đồ vật trung tâm + 2–4 đồ vật vệ tinh tỏa cung.
+  VD: HIỆN: nao : sach, bong_den, dong_ho, pin
+- danh sách: 2–4 ý ngắn hiện lần lượt kèm dấu tích xanh (có thể đặt 1 đồ vật mở đầu trước dấu ":").
+  VD: HIỆN: but_so : Ngủ đủ giấc | Tắt thông báo ==gây nhiễu== | Viết *3 việc* quan trọng nhất
 
-4. CÁCH NHẤN MẠNH KEYWORD:
-- Chỉ bọc 1–2 từ khóa đắt giá nhất (hoặc 1 chữ cái đầu) trong dấu *...* để máy tô ĐỎ và gõ máy chữ. TUYỆT ĐỐI KHÔNG bọc cả câu trong *...* (VD đúng: *Điều* Ít Ai Biết, Thói quen số *1.*, quyet_tam:*Mỗi* Ngày Một Chút!; VD sai: *Mỗi Ngày Một Chút!*).
-- Các tư thế đặc biệt nhận chữ ngắn gọn (tối đa 4–6 từ) sau dấu hai chấm: quyet_tam:*Tôi* Sẽ Làm!, giang_bang:THÀNH CÔNG, om_so:5, dam_may:*Tại* Sao?.
+4. CÁCH NHẤN MẠNH CHỮ (tối đa 2 điểm nhấn mỗi câu):
+- Bọc 1–2 từ đắt giá trong *...* để tô ĐỎ san hô. TUYỆT ĐỐI KHÔNG bọc cả câu trong *...*.
+- Bọc 1 cụm ngắn trong ==...== để quét bút HIGHLIGHT vàng nắng phía sau chữ.
+- KHÔNG dùng dấu gạch dưới _..._ để nhấn chữ.
 
-5. DANH SÁCH TƯ THẾ NGƯỜI QUE CÓ SẴN:
-${td.nguoi.join(', ')}
+5. DANH SÁCH 20 ĐỒ VẬT VẼ TAY CÓ MÀU DỰNG SẴN (KHÔNG CÓ STICKMAN):
+${td.do_vat.join(', ')}
 
-6. DANH SÁCH BIỂU TƯỢNG PHÁC THẢO CÓ SẴN:
-${td.icon.join(', ')}
-
-7. HÌNH MINH HỌA RIÊNG:
+6. QUY TẮC ĐỒ VẬT RIÊNG:
 ${aiRule}
 
-TRẢ VỀ TOÀN BỘ KỊCH BẢN TRONG MỘT KHỐI MÃ DUY NHẤT, không giải thích thêm ngoài khối mã.`;
+TRẢ VỀ TOÀN BỘ KỊCH BẢN TRONG MỘT KHỐI MÃ DUY NHẤT, không giải thích thêm bên ngoài.`;
 }
 
 async function copyPrompt() {
   const t = buildPrompt();
-  try { await navigator.clipboard.writeText(t); $('copyMsg').innerHTML = '<div class="ok">Đã chép câu lệnh! Dán vào ChatGPT / Gemini, sau đó dán kịch bản vào Bước 2.</div>'; }
+  try { await navigator.clipboard.writeText(t); $('copyMsg').innerHTML = '<div class="ok">Đã chép câu lệnh! Dán vào ChatGPT / Gemini rồi dán kịch bản trả về vào Bước 2.</div>'; }
   catch (e) { prompt('Chép câu lệnh này:', t); }
 }
 
@@ -344,101 +358,207 @@ async function pasteMore() {
 
 async function loadSample() {
   try {
-    const r = await fetch('/gc/mau.txt');
+    const r = await fetch('/gc/mau.txt?v=' + Date.now());
     $('kb').value = await r.text();
     parseAndDraw();
   } catch (e) { alert('Không tải được kịch bản mẫu.'); }
 }
 
-// ---------------- quản lý ảnh riêng @... & AI vẽ nét chì ----------------
+// ---------------- quản lý kho ảnh (giữ nguyên PNG/WebP) + duyệt nháp Flux ----------------
 async function refreshSavedImgs() {
   try {
     const d = await api('/api/gc/anh');
-    SAVED_IMGS = new Set((d.co || []).map(x => x.id));
-    for (const id of SAVED_IMGS) loadImgObj(id);
+    SAVED_FILES = new Map((d.co || []).map(x => [x.id, x.file]));
+    for (const [id, file] of SAVED_FILES.entries()) loadImgObj(id, `/gc/anh/${file}`);
   } catch (e) {}
 }
 
-function loadImgObj(id, customSrc) {
+function loadImgObj(id, srcUrl) {
   const im = new Image();
   im.crossOrigin = 'anonymous';
   im.onload = () => { IMG_OBJ[id] = im; drawNow(); renderImgPanel(); };
-  im.src = customSrc || (`/gc/anh/${id}.jpg?v=` + Date.now());
+  im.src = srcUrl.startsWith('data:') ? srcUrl : (srcUrl + (srcUrl.includes('?') ? '&' : '?') + 'v=' + Date.now());
+}
+
+function renderVatGallery() {
+  if (!window.GC) return;
+  const ids = window.GC.tuDien().do_vat;
+  $('vatGrid').innerHTML = ids.map(id => {
+    const file = SAVED_FILES.get(id) || (id + '.webp');
+    return `<div class="vatcard" title="Bấm để chép mã: ${id}" onclick="navigator.clipboard&&navigator.clipboard.writeText('${id}')">
+      <img src="/gc/anh/${file}" alt="${id}" loading="lazy">
+      <code>${id}</code>
+    </div>`;
+  }).join('');
+}
+
+// tách nền trắng bằng chính hàm BFS trong may_ve.js -> trả về WebP (hoặc PNG fallback) trong suốt
+async function matteDataUrl(dataUrl, doMatte = true) {
+  const im = await new Promise((ok, no) => {
+    const x = new Image(); x.crossOrigin = 'anonymous'; x.onload = () => ok(x); x.onerror = no; x.src = dataUrl;
+  });
+  const k = Math.min(1, 760 / Math.max(im.naturalWidth || im.width || 512, im.naturalHeight || im.height || 512));
+  const c = document.createElement('canvas');
+  c.width = Math.max(1, Math.round((im.naturalWidth || im.width) * k));
+  c.height = Math.max(1, Math.round((im.naturalHeight || im.height) * k));
+  c.getContext('2d').drawImage(im, 0, 0, c.width, c.height);
+  const outCanvas = (doMatte && window.GC && window.GC.matteWhiteCanvas) ? window.GC.matteWhiteCanvas(c, { tol: 234, soft: 26, pad: 8 }) : c;
+  // ưu tiên WebP trong suốt (nhẹ hơn PNG ~3x), tự lùi về PNG nếu trình duyệt không hỗ trợ encode WebP
+  const webp = outCanvas.toDataURL('image/webp', 0.92);
+  if (webp.startsWith('data:image/webp')) return { dataUrl: webp, ext: 'webp' };
+  return { dataUrl: outCanvas.toDataURL('image/png'), ext: 'png' };
+}
+
+async function prepareUploadFile(file, autoMatte) {
+  const bmp = await createImageBitmap(file);
+  const k = Math.min(1, 900 / Math.max(bmp.width, bmp.height));
+  const c = document.createElement('canvas');
+  c.width = Math.max(1, Math.round(bmp.width * k));
+  c.height = Math.max(1, Math.round(bmp.height * k));
+  const g = c.getContext('2d');
+  g.clearRect(0, 0, c.width, c.height);
+  g.drawImage(bmp, 0, 0, c.width, c.height);
+  // kiểm tra xem file đã có sẵn kênh trong suốt hay chưa
+  const d = g.getImageData(0, 0, c.width, c.height).data;
+  let hasAlpha = false;
+  for (let i = 3; i < d.length; i += 64) { if (d[i] < 240) { hasAlpha = true; break; } }
+  let out = c;
+  if (hasAlpha && window.GC && window.GC.cropAlphaCanvas) {
+    out = window.GC.cropAlphaCanvas(c, 8);
+  } else if (!hasAlpha && autoMatte && window.GC && window.GC.matteWhiteCanvas) {
+    out = window.GC.matteWhiteCanvas(c, { tol: 234, soft: 26, pad: 8 });
+  }
+  if (!hasAlpha && !autoMatte) {
+    return { dataUrl: out.toDataURL('image/jpeg', 0.90), ext: 'jpg' };
+  }
+  const webp = out.toDataURL('image/webp', 0.92);
+  if (webp.startsWith('data:image/webp')) return { dataUrl: webp, ext: 'webp' };
+  return { dataUrl: out.toDataURL('image/png'), ext: 'png' };
+}
+
+function getPanelIds() {
+  const anhAll = (TL && TL.kb && TL.kb.anh) || {};
+  const anhRieng = (TL && TL.kb && TL.kb.anhRieng) || {};
+  const set = new Set(Object.keys(anhRieng));
+  // cũng hiện bất kỳ hình nào đang có bản nháp hoặc đồ vật gốc bị thiếu file
+  for (const id of DRAFTS.keys()) set.add(id);
+  for (const id of Object.keys(anhAll)) if (!SAVED_FILES.has(id)) set.add(id);
+  return [...set];
 }
 
 function renderImgPanel() {
   const anhMap = (TL && TL.kb && TL.kb.anh) || {};
-  const ids = Object.keys(anhMap);
-  const miss = ids.filter(id => !SAVED_IMGS.has(id));
+  const ids = getPanelIds();
+  const miss = ids.filter(id => !SAVED_FILES.has(id) && !DRAFTS.has(id));
+  const readyDrafts = [...DRAFTS.entries()].filter(([, d]) => d && d.mattedUrl && !d.busy);
   $('aiAllBtn').classList.toggle('hide', !miss.length);
+  $('saveAllBtn').classList.toggle('hide', !readyDrafts.length);
   if (!ids.length) {
-    $('imgList').innerHTML = '<p class="muted" style="margin:4px 0">Kịch bản hiện tại đang dùng hoàn toàn người que & biểu tượng dựng sẵn. Muốn chèn thêm ảnh riêng (chân dung, vật thể lạ...), chỉ cần viết <code>@ten_anh</code> trong dòng HIỆN hoặc tạo mới bên dưới.</p>';
+    $('imgList').innerHTML = '<p class="muted" style="margin:4px 0">Kịch bản đang dùng bộ <b>20 đồ vật vẽ tay có màu</b> đã có sẵn trong kho. Cần thêm hình riêng (VD <code>@ca_phe</code>), chỉ cần viết vào dòng HIỆN hoặc tạo bên dưới.</p>';
     return;
   }
   $('imgList').innerHTML = ids.map(id => {
-    const has = SAVED_IMGS.has(id);
-    const desc = esc(anhMap[id] || id.replace(/_/g, ' '));
-    const src = IMG_OBJ[id] ? IMG_OBJ[id].src : (has ? `/gc/anh/${id}.jpg` : '');
+    const draft = DRAFTS.get(id);
+    const has = SAVED_FILES.has(id);
+    const desc = esc((draft && draft.desc) || anhMap[id] || id.replace(/_/g, ' '));
+    const src = (draft && draft.mattedUrl) || (IMG_OBJ[id] ? IMG_OBJ[id].src : (has ? `/gc/anh/${SAVED_FILES.get(id)}` : ''));
+    const statusHtml = draft
+      ? (draft.busy ? `<span class="tag draft"><span class="spin"></span>Đang vẽ nháp...</span>` : `<span class="tag draft">Bản nháp · chưa lưu</span>`)
+      : (has ? `<span class="tag ok">Đã lưu kho</span>` : `<span class="tag miss">Chưa có ảnh</span>`);
+    const actionsHtml = draft && !draft.busy
+      ? `<button class="btn teal sm" onclick="approveDraft('${id}')">✅ Lưu vào kho</button>
+         <button class="btn blue sm" onclick="aiDraftOne('${id}')">↻ Vẽ lại</button>
+         <button class="btn ghost sm" onclick="discardDraft('${id}')">✕ Bỏ nháp</button>`
+      : `<button class="btn blue sm" ${draft && draft.busy ? 'disabled' : ''} onclick="aiDraftOne('${id}')">✨ AI vẽ nháp</button>
+         <label class="btn ghost sm" style="margin:0;cursor:pointer">📁 Tải ảnh<input type="file" accept="image/*" style="display:none" onchange="uploadFor('${id}', this)"></label>`;
     return `<div class="imgrow">
-      ${has && src ? `<div class="thumb"><img src="${src}" alt="${id}"></div>` : `<div class="ph">@${id}<br>Chưa có</div>`}
+      ${src ? `<div class="thumb ${draft ? 'draft' : ''}"><img src="${src}" alt="${id}"></div>` : `<div class="ph">@${id}<br>Chưa có</div>`}
       <div class="meta">
         <div class="row" style="justify-content:space-between;margin-bottom:4px">
           <b>@${id}</b>
-          <span class="tag ${has ? 'ok' : 'miss'}">${has ? 'Đã có ảnh' : 'Thiếu ảnh'}</span>
+          ${statusHtml}
         </div>
-        <input type="text" id="desc-${id}" value="${desc}" placeholder="Mô tả hình cho AI vẽ nét chì..." style="font-size:13px;padding:6px 8px;margin-bottom:6px">
-        <div class="row">
-          <button class="btn gold sm" id="ai-${id}" onclick="aiDrawOne('${id}', false)">✨ AI vẽ nét chì</button>
-          <button class="btn ghost sm" onclick="aiDrawOne('${id}', true)">🎨 AI vẽ có màu</button>
-          <label class="btn ghost sm" style="margin:0;cursor:pointer">📁 Tải ảnh<input type="file" accept="image/*" style="display:none" onchange="uploadFor('${id}', this)"></label>
-        </div>
+        <input type="text" id="desc-${id}" value="${desc}" placeholder="Mô tả 1 đồ vật đơn lập vẽ tay có màu..." style="font-size:13px;padding:6px 8px;margin-bottom:6px">
+        <div class="row">${actionsHtml}</div>
+        ${draft && draft.err ? `<div class="warn" style="margin-top:6px">${esc(draft.err)}</div>` : ''}
       </div>
     </div>`;
   }).join('');
 }
 
-async function aiDrawOne(id, mau) {
-  const btn = $('ai-' + id);
+async function aiDraftOne(id) {
   const mo_ta = ($('desc-' + id) ? $('desc-' + id).value : (TL && TL.kb.anh[id]) || id).trim();
-  if (btn) { btn.disabled = true; btn.textContent = 'Đang vẽ...'; }
+  const prev = DRAFTS.get(id) || {};
+  DRAFTS.set(id, { ...prev, desc: mo_ta, busy: true, err: '' });
+  $('aiErr').innerHTML = '';
+  renderImgPanel();
   try {
-    const r = await api('/api/gc/ve', { method: 'POST', body: JSON.stringify({ id, mo_ta, mau }) });
-    SAVED_IMGS.add(id);
-    loadImgObj(id, r.dataUrl);
+    const seed = Math.floor(Math.random() * 2147483640) + 1;
+    const r = await api('/api/gc/ve', { method: 'POST', body: JSON.stringify({ id, mo_ta, seed, steps: 6 }) });
+    const matted = await matteDataUrl(r.dataUrl, true);
+    DRAFTS.set(id, { desc: mo_ta, mattedUrl: matted.dataUrl, ext: matted.ext, seed: r.seed, prompt: r.prompt, busy: false, err: '' });
+    loadImgObj(id, matted.dataUrl);
   } catch (e) {
-    alert('Lỗi AI vẽ @' + id + ': ' + e.message);
+    DRAFTS.set(id, { ...prev, desc: mo_ta, busy: false, err: e.message });
+    $('aiErr').innerHTML = `<div class="warn">${esc(e.message)}</div>`;
+    renderImgPanel();
   }
-  if (btn) { btn.disabled = false; btn.textContent = '✨ AI vẽ nét chì'; }
+}
+
+async function approveDraft(id) {
+  const draft = DRAFTS.get(id);
+  if (!draft || !draft.mattedUrl) return;
+  draft.busy = true; draft.err = ''; renderImgPanel();
+  try {
+    const r = await api('/api/gc/anh', { method: 'POST', body: JSON.stringify({ id, b64: draft.mattedUrl, ext: draft.ext }) });
+    SAVED_FILES.set(id, r.file);
+    DRAFTS.delete(id);
+    loadImgObj(id, draft.mattedUrl);
+  } catch (e) {
+    draft.busy = false; draft.err = 'Lỗi lưu kho: ' + e.message; renderImgPanel();
+  }
+}
+
+function discardDraft(id) {
+  DRAFTS.delete(id);
+  if (SAVED_FILES.has(id)) loadImgObj(id, `/gc/anh/${SAVED_FILES.get(id)}`);
+  else { delete IMG_OBJ[id]; drawNow(); renderImgPanel(); }
 }
 
 async function drawAllMissing() {
-  const anhMap = (TL && TL.kb && TL.kb.anh) || {};
-  const miss = Object.keys(anhMap).filter(id => !SAVED_IMGS.has(id));
-  if (!miss.length) return;
+  const ids = getPanelIds().filter(id => !SAVED_FILES.has(id) && !DRAFTS.has(id));
+  if (!ids.length) return;
   const b = $('aiAllBtn'); b.disabled = true;
-  for (let i = 0; i < miss.length; i++) {
-    b.textContent = `Đang vẽ ${i + 1}/${miss.length} (@${miss[i]})...`;
-    await aiDrawOne(miss[i], false);
+  for (let i = 0; i < ids.length; i++) {
+    b.textContent = `Đang vẽ nháp ${i + 1}/${ids.length} (@${ids[i]})...`;
+    await aiDraftOne(ids[i]);
+    const st = DRAFTS.get(ids[i]);
+    if (st && st.err && /hạn mức|429/i.test(st.err)) break;
   }
-  b.disabled = false; b.textContent = '✨ AI vẽ tất cả hình thiếu';
+  b.disabled = false; b.textContent = '✨ AI vẽ nháp hình thiếu';
   renderImgPanel();
 }
 
-async function compressFileToB64(file) {
-  const bmp = await createImageBitmap(file);
-  const k = Math.min(1, 1024 / Math.max(bmp.width, bmp.height));
-  const c = document.createElement('canvas'); c.width = Math.round(bmp.width * k); c.height = Math.round(bmp.height * k);
-  const x = c.getContext('2d'); x.fillStyle = '#ffffff'; x.fillRect(0, 0, c.width, c.height); x.drawImage(bmp, 0, 0, c.width, c.height);
-  return c.toDataURL('image/jpeg', 0.90);
+async function saveAllDrafts() {
+  const ready = [...DRAFTS.entries()].filter(([, d]) => d && d.mattedUrl && !d.busy).map(([id]) => id);
+  if (!ready.length) return;
+  const b = $('saveAllBtn'); b.disabled = true;
+  for (let i = 0; i < ready.length; i++) {
+    b.textContent = `Đang lưu ${i + 1}/${ready.length}...`;
+    await approveDraft(ready[i]);
+  }
+  b.disabled = false; b.textContent = '✅ Lưu tất cả nháp đạt';
+  renderImgPanel();
 }
 
 async function uploadFor(id, inp) {
   const f = inp.files && inp.files[0]; if (!f) return;
   try {
-    const dataUrl = await compressFileToB64(f);
-    await api('/api/gc/anh', { method: 'POST', body: JSON.stringify({ id, b64: dataUrl }) });
-    SAVED_IMGS.add(id);
-    loadImgObj(id, dataUrl);
+    const prep = await prepareUploadFile(f, $('newAutoMatte').checked);
+    const r = await api('/api/gc/anh', { method: 'POST', body: JSON.stringify({ id, b64: prep.dataUrl, ext: prep.ext }) });
+    SAVED_FILES.set(id, r.file);
+    DRAFTS.delete(id);
+    loadImgObj(id, prep.dataUrl);
   } catch (e) { alert('Lỗi tải ảnh: ' + e.message); }
   inp.value = '';
 }
@@ -446,12 +566,16 @@ async function uploadFor(id, inp) {
 async function genCustomImg() {
   const id = $('newId').value.trim().toLowerCase().replace(/[^a-z0-9_]/g, '_').replace(/^_|_$/g, '');
   const mo_ta = $('newDesc').value.trim();
-  if (id.length < 2 || mo_ta.length < 2) return alert('Nhập mã ảnh (VD: einstein) và mô tả hình trước.');
-  const b = $('newAiBtn'); b.disabled = true; $('newImgMsg').innerHTML = '<span class="spin"></span>AI đang vẽ nét chì (~3–5 giây)...';
+  if (id.length < 2 || mo_ta.length < 2) return alert('Nhập mã ảnh (VD: ca_phe) và mô tả 1 đồ vật trước.');
+  const b = $('newAiBtn'); b.disabled = true;
+  $('newImgMsg').innerHTML = '<span class="spin"></span>AI đang vẽ bản nháp có màu (~4–6 giây)...';
   try {
-    const r = await api('/api/gc/ve', { method: 'POST', body: JSON.stringify({ id, mo_ta, mau: $('newColor').checked }) });
-    SAVED_IMGS.add(id); loadImgObj(id, r.dataUrl);
-    $('newImgMsg').innerHTML = `<div class="ok">Đã tạo <b>@${id}</b>! Dùng <code>@${id}</code> trong bất kỳ dòng HIỆN nào của kịch bản.</div>`;
+    const seed = Math.floor(Math.random() * 2147483640) + 1;
+    const r = await api('/api/gc/ve', { method: 'POST', body: JSON.stringify({ id, mo_ta, seed, steps: 6 }) });
+    const matted = await matteDataUrl(r.dataUrl, true);
+    DRAFTS.set(id, { desc: mo_ta, mattedUrl: matted.dataUrl, ext: matted.ext, seed: r.seed, prompt: r.prompt, busy: false, err: '' });
+    loadImgObj(id, matted.dataUrl);
+    $('newImgMsg').innerHTML = `<div class="ok">Đã tạo bản nháp <b>@${id}</b> ở danh sách phía trên — xem trước rồi bấm <b>✅ Lưu vào kho</b> hoặc <b>↻ Vẽ lại</b>!</div>`;
   } catch (e) { $('newImgMsg').innerHTML = `<div class="warn">${esc(e.message)}</div>`; }
   b.disabled = false;
 }
@@ -460,12 +584,14 @@ async function uploadCustomImg(inp) {
   const f = inp.files && inp.files[0]; if (!f) return;
   const id = ($('newId').value.trim() || f.name.replace(/\.[^.]+$/, '')).toLowerCase().replace(/[^a-z0-9_]/g, '_').replace(/^_|_$/g, '').slice(0, 40);
   if (id.length < 2) return alert('Đặt mã ảnh không dấu trước.');
-  $('newImgMsg').textContent = 'Đang lưu ảnh...';
+  $('newImgMsg').textContent = 'Đang xử lý & lưu ảnh...';
   try {
-    const dataUrl = await compressFileToB64(f);
-    await api('/api/gc/anh', { method: 'POST', body: JSON.stringify({ id, b64: dataUrl }) });
-    SAVED_IMGS.add(id); loadImgObj(id, dataUrl);
-    $('newImgMsg').innerHTML = `<div class="ok">Đã lưu <b>@${id}</b>! Dùng <code>@${id}</code> trong dòng HIỆN.</div>`;
+    const prep = await prepareUploadFile(f, $('newAutoMatte').checked);
+    const r = await api('/api/gc/anh', { method: 'POST', body: JSON.stringify({ id, b64: prep.dataUrl, ext: prep.ext }) });
+    SAVED_FILES.set(id, r.file);
+    DRAFTS.delete(id);
+    loadImgObj(id, prep.dataUrl);
+    $('newImgMsg').innerHTML = `<div class="ok">Đã lưu <b>@${id}</b> (${prep.ext.toUpperCase()})! Dùng <code>@${id}</code> trong bất kỳ dòng HIỆN nào.</div>`;
   } catch (e) { $('newImgMsg').innerHTML = `<div class="warn">${esc(e.message)}</div>`; }
   inp.value = '';
 }
@@ -495,7 +621,9 @@ function parseAndDraw() {
   $('seek').max = Math.max(1, TL.T);
   if (CUR_T > TL.T) CUR_T = 0;
   $('sceneBtns').innerHTML = TL.canh.map((c, i) => `<button onclick="jumpScene(${i})" id="sc-${i}">${i + 1}. ${esc(c.kieu.replace('_', ' '))}</button>`).join('');
-  for (const id of Object.keys(kb.anh || {})) if (SAVED_IMGS.has(id) && !IMG_OBJ[id]) loadImgObj(id);
+  for (const id of Object.keys(kb.anh || {})) {
+    if (SAVED_FILES.has(id) && !IMG_OBJ[id]) loadImgObj(id, `/gc/anh/${SAVED_FILES.get(id)}`);
+  }
   renderImgPanel();
   drawNow();
 }
@@ -507,10 +635,7 @@ function jumpScene(i) {
   drawNow();
 }
 
-function onSeek(v) {
-  CUR_T = +v;
-  drawNow();
-}
+function onSeek(v) { CUR_T = +v; drawNow(); }
 
 function drawNow() {
   if (!window.GC || !TL) return;
@@ -547,8 +672,10 @@ async function startRender() {
   const script = $('kb').value.trim();
   if (script.length < 20) return alert('Dán kịch bản vào Bước 2 trước.');
   const anhMap = (TL && TL.kb && TL.kb.anh) || {};
-  const miss = Object.keys(anhMap).filter(id => !SAVED_IMGS.has(id));
-  if (miss.length && !confirm(`Còn ${miss.length} ảnh riêng chưa vẽ/tải lên (${miss.map(x => '@' + x).join(', ')}). Bạn vẫn muốn dựng ngay hay bấm Hủy để AI vẽ trước?`)) return;
+  const unsavedDrafts = Object.keys(anhMap).filter(id => DRAFTS.has(id));
+  if (unsavedDrafts.length && !confirm(`Bạn có ${unsavedDrafts.length} bản nháp chưa lưu vào kho (${unsavedDrafts.map(x => '@' + x).join(', ')}). Máy chủ GitHub cần ảnh đã lưu để dựng phim. Bấm Hủy để lưu nháp trước, hoặc OK để vẫn dựng.`)) return;
+  const miss = Object.keys(anhMap).filter(id => !SAVED_FILES.has(id) && !DRAFTS.has(id));
+  if (miss.length && !confirm(`Còn ${miss.length} hình chưa có trong kho (${miss.map(x => '@' + x).join(', ')}). Bấm Hủy để AI vẽ nháp trước, hoặc OK để vẫn dựng.`)) return;
   $('goBtn').disabled = true;
   $('jobBox').innerHTML = '<div class="ok"><span class="spin"></span>Đang gửi lệnh dựng lên máy chủ...</div>';
   try {
@@ -576,7 +703,7 @@ async function watchJob(id) {
         <video controls playsinline src="/gc/v/${id}" style="width:100%;border-radius:10px;margin-top:8px;background:#000"></video>
         <p class="row" style="margin-top:8px">
           <a class="btn sm" href="/gc/v/${id}/tai">⬇ Tải video chính</a>
-          ${hasDoc ? `<a class="btn gold sm" href="/gc/v/${id}/doc_tai">⬇ Tải bản dọc 9:16</a>` : ''}
+          ${hasDoc ? `<a class="btn teal sm" href="/gc/v/${id}/doc_tai">⬇ Tải bản dọc 9:16</a>` : ''}
           <a class="btn ghost sm" href="/gc/v/${id}/bia">Ảnh bìa</a>
         </p></div>`;
       loadDs();
@@ -588,7 +715,7 @@ async function watchJob(id) {
       $('jobBox').innerHTML = `<div class="warn">${esc(s.error || 'Máy dựng gặp lỗi.')} ${s.url ? `<a href="${s.url}" target="_blank">Xem chi tiết</a>` : ''}</div>`;
       return;
     }
-    $('jobBox').innerHTML = `<div class="ok"><span class="spin"></span>${s.state === 'cho' ? 'Đang xếp hàng trên GitHub Actions...' : 'Đang dựng video Giấy cổ (thường 3–8 phút, tắt trang máy vẫn chạy)...'} ${s.url ? `<a href="${s.url}" target="_blank">Xem tiến trình</a>` : ''}</div>`;
+    $('jobBox').innerHTML = `<div class="ok"><span class="spin"></span>${s.state === 'cho' ? 'Đang xếp hàng trên GitHub Actions...' : 'Đang dựng video Sổ tay vẽ tay (thường 2–6 phút, tắt trang máy vẫn chạy)...'} ${s.url ? `<a href="${s.url}" target="_blank">Xem tiến trình</a>` : ''}</div>`;
     POLL_TM = setTimeout(() => watchJob(id), 12000);
   } catch (e) {
     POLL_TM = setTimeout(() => watchJob(id), 15000);
@@ -603,7 +730,7 @@ async function loadDs() {
       <div class="t"><b>${esc(it.title || it.id)}</b><br>
         <span class="muted">${new Date(it.at).toLocaleString('vi-VN')} · ${Math.round(it.seconds || 0)}s</span><br>
         <a href="/gc/v/${it.id}">Xem</a> · <a href="/gc/v/${it.id}/tai">Tải</a>${it.file_doc ? ` · <a href="/gc/v/${it.id}/doc">Bản dọc</a> · <a href="/gc/v/${it.id}/doc_tai">Tải dọc</a>` : ''} · <a href="/gc/v/${it.id}/bia">Bìa</a> · <button onclick="delPhim('${it.id}')" style="border:0;background:none;color:var(--red);cursor:pointer;padding:0">Xóa</button>
-      </div></div>`).join('') : '<p class="muted">Chưa có phim Giấy cổ nào trong 2 ngày gần đây.</p>';
+      </div></div>`).join('') : '<p class="muted">Chưa có phim nào trong 2 ngày gần đây.</p>';
     window.nutCu && window.nutCu($('dsList'), an, loadDs);
   } catch (e) { $('dsList').innerHTML = `<div class="warn">${esc(e.message)}</div>`; }
 }
@@ -618,19 +745,15 @@ async function delPhim(id) {
 async function boot() {
   show('app');
   loadCfg();
-  // tải máy vẽ giay_co/may_ve.js và font
   await Promise.all([
-    new Promise((ok, no) => { const s = document.createElement('script'); s.src = '/gc/may_ve.js'; s.onload = ok; s.onerror = no; document.head.append(s); }),
+    new Promise((ok, no) => { const s = document.createElement('script'); s.src = '/gc/may_ve.js?v=' + Date.now(); s.onload = ok; s.onerror = no; document.head.append(s); }),
     document.fonts.load('800 40px "GC Chu"', 'Ắ').catch(() => {}),
     document.fonts.load('40px "GC Tay"', 'Ắ').catch(() => {}),
     refreshSavedImgs(),
   ]);
-  // điền bảng tra nhanh bấm để chép
   const td = window.GC.tuDien();
-  const fillRef = (el, arr) => { el.innerHTML = arr.map(x => `<code onclick="navigator.clipboard&&navigator.clipboard.writeText('${x}')">${x}</code>`).join(''); };
-  fillRef($('refPoses'), td.nguoi);
-  fillRef($('refIcons'), td.icon);
-  fillRef($('refLayouts'), td.bo_cuc);
+  $('refLayouts').innerHTML = td.bo_cuc.map(x => `<code onclick="navigator.clipboard&&navigator.clipboard.writeText('${x}')">${x}</code>`).join('');
+  renderVatGallery();
 
   const savedKb = localStorage.getItem('gc_kb');
   if (savedKb && savedKb.trim()) { $('kb').value = savedKb; parseAndDraw(); }
