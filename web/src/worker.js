@@ -5,6 +5,7 @@ import KC_PAGE from './ke_chuyen.html';
 import PH_PAGE from './phim_hay.html';
 import KT_PAGE from './kich_tinh.html';
 import AM_PAGE from './anime.html';
+import GC_PAGE from './giay_co.html';
 import SUA_CANH from './sua_canh.html';     // bảng sửa từng cảnh
 import CHUNG from './chung.html';           // thanh chuyển phần mềm, lưu vào Ảnh, xem phim trong trang: dùng chung cho mọi trang
 
@@ -13,6 +14,7 @@ const KC_WF = 'ke-chuyen.yml';        // phim người que (kênh Chuyện du h�
 const PH_WF = 'phim-hay.yml';         // phim hoạt hình 2D, máy dựng ở kho kenhgt247/Phim-hay
 const AM_WF = 'anime.yml';            // phim anime vẽ bằng code, máy dựng ở anime/
 const KT_WF = 'kich-tinh.yml';        // phim kịch tính (tổng tài, thần y, xuyên không), máy dựng ở tong_tai/
+const GC_WF = 'giay-co.yml';          // phim giấy cổ phong cách Stay Growth, máy dựng ở giay_co/
 const enc = new TextEncoder();
 
 async function sha256(s) {
@@ -281,8 +283,15 @@ async function status(env, id, loai = 'job', wf = WF) {
 
 async function videoProxy(req, env, id, dl, loai = 'job') {
   const rel = await ghJson(env, `/releases/tags/${loai}-${id}`);
-  const ngang = String(dl).startsWith('ngang'), la169 = a => a.name.endsWith('_ngang_16x9.mp4');
-  const asset = rel && (rel.assets || []).find(a => dl === 'bia_ngang' ? a.name === 'bia_ngang.jpg' : dl === 'bia' ? a.name.endsWith('.jpg') : a.name.endsWith('.mp4') && la169(a) === ngang);
+  const ngang = String(dl).startsWith('ngang'), doc = String(dl).startsWith('doc');
+  const la169 = a => a.name.endsWith('_ngang_16x9.mp4'), la916 = a => a.name.endsWith('_doc_9x16.mp4');
+  const asset = rel && (rel.assets || []).find(a =>
+    dl === 'bia_ngang' ? a.name === 'bia_ngang.jpg'
+    : dl === 'bia' ? a.name.endsWith('.jpg')
+    : !a.name.endsWith('.mp4') ? false
+    : loai === 'gc' ? (doc ? la916(a) : !la916(a))
+    : la169(a) === ngang
+  );
   if (!asset) return new Response('Chưa có video', { status: 404 });
   const r = await gh(env, `/releases/assets/${asset.id}`, { headers: { accept: 'application/octet-stream' }, redirect: 'manual' });
   const loc = r.headers.get('location');
@@ -290,7 +299,7 @@ async function videoProxy(req, env, id, dl, loai = 'job') {
   const src = loc ? await fetch(loc, { headers: range ? { range } : {} }) : r;
   const h = new Headers({ 'content-type': String(dl).startsWith('bia') ? 'image/jpeg' : 'video/mp4', 'accept-ranges': 'bytes', 'cache-control': 'private, max-age=86400' });
   for (const k of ['content-length', 'content-range', 'etag', 'last-modified']) { const v = src.headers.get(k); if (v) h.set(k, v); }
-  if (dl === '1' || dl === 'ngang_tai') h.set('content-disposition', `attachment; filename="${asset.name.replace(/[^A-Za-z0-9_.-]/g, '_')}"`);
+  if (dl === '1' || dl === 'ngang_tai' || dl === 'doc_tai') h.set('content-disposition', `attachment; filename="${asset.name.replace(/[^A-Za-z0-9_.-]/g, '_')}"`);
   return new Response(src.body, { status: src.status === 206 ? 206 : 200, headers: h });
 }
 
@@ -316,6 +325,9 @@ export default {
     }
     if (p === '/ke-chuyen' || p === '/ke-chuyen/') {
       return trang(KC_PAGE);
+    }
+    if (p === '/giay-co' || p === '/giay-co/') {
+      return trang(GC_PAGE);
     }
     // ---------- biểu tượng ứng dụng (thêm vào màn hình chính) ----------
     if (p === '/apple-touch-icon.png' || p === '/apple-touch-icon-precomposed.png' || p === '/icon-180.png' || p === '/icon-512.png' || p === '/favicon.ico') {
@@ -528,6 +540,100 @@ export default {
         if (rel) {
           await gh(env, `/releases/${rel.id}`, { method: 'DELETE' });
           await gh(env, `/git/refs/tags/kt-${id}`, { method: 'DELETE' });
+        }
+        return json({ ok: true });
+      }
+      // ---------- GIẤY CỔ (phong cách Stay Growth: stickman nét chì, từ khóa nhấn đỏ, AI vẽ phác thảo) ----------
+      if (p === '/gc/may_ve.js' || p === '/gc/mau.txt') {
+        const [f, ct] = p === '/gc/may_ve.js' ? ['giay_co/may_ve.js', 'text/javascript; charset=utf-8'] : ['giay_co/MAU_IQ.txt', 'text/plain; charset=utf-8'];
+        const r = await rawFile(env, f);
+        if (!r.ok) return new Response('Không có', { status: 404 });
+        return new Response(r.body, { headers: { 'content-type': ct, 'cache-control': 'private, max-age=60' } });
+      }
+      let gc = p.match(/^\/gc\/anh\/([a-z0-9_]+)\.(jpg|png|webp)$/i);
+      if (gc) {
+        const r = await rawFile(env, `giay_co/anh/${gc[1]}.${gc[2].toLowerCase()}`);
+        if (!r.ok) return new Response('Không có ảnh', { status: 404 });
+        const ct = gc[2].toLowerCase() === 'png' ? 'image/png' : gc[2].toLowerCase() === 'webp' ? 'image/webp' : 'image/jpeg';
+        return new Response(r.body, { headers: { 'content-type': ct, 'cache-control': 'private, max-age=300' } });
+      }
+      if (p === '/api/gc/anh' && req.method === 'GET') {
+        const ds = await ghJson(env, '/contents/giay_co/anh') || [];
+        return json({ co: ds.filter(f => /\.(jpe?g|png|webp)$/i.test(f.name)).map(f => ({ id: f.name.replace(/\.[^.]+$/, ''), file: f.name })) });
+      }
+      if (p === '/api/gc/anh' && req.method === 'POST') {
+        const b = await req.json();
+        const id = String(b.id || '').toLowerCase().replace(/[^a-z0-9_]/g, '_').replace(/^_|_$/g, '').slice(0, 40);
+        if (id.length < 2) return err('Tên ảnh phải dài ít nhất 2 ký tự (chữ không dấu, số, _).');
+        const b64 = String(b.b64 || '').replace(/^data:image\/[a-z+]+;base64,/i, '');
+        if (b64.length < 500 || b64.length > 8e6) return err('Ảnh không hợp lệ hoặc quá nặng.');
+        const path = `giay_co/anh/${id}.jpg`;
+        const old = await ghJson(env, `/contents/${path}`);
+        const r = await gh(env, `/contents/${path}`, { method: 'PUT', body: JSON.stringify({ message: `Giấy cổ: ảnh ${id}`, content: b64, sha: old && old.sha || undefined }) });
+        if (!r.ok) return err('Không lưu được ảnh lên GitHub: ' + r.status, 502);
+        return json({ ok: true, id, file: `${id}.jpg` });
+      }
+      if (p === '/api/gc/anh/xoa' && req.method === 'POST') {
+        const id = String((await req.json()).id || '').toLowerCase().replace(/[^a-z0-9_]/g, '');
+        if (!id) return err('Thiếu tên ảnh.');
+        const path = `giay_co/anh/${id}.jpg`;
+        const cur = await ghJson(env, `/contents/${path}`);
+        if (cur && cur.sha) await gh(env, `/contents/${path}`, { method: 'DELETE', body: JSON.stringify({ message: `Giấy cổ: xóa ảnh ${id}`, sha: cur.sha }) });
+        return json({ ok: true });
+      }
+      if (p === '/api/gc/ve' && req.method === 'POST') {
+        if (!env.AI) return err('Chưa bật Workers AI trên Cloudflare.');
+        const b = await req.json();
+        const id = String(b.id || '').toLowerCase().replace(/[^a-z0-9_]/g, '_').replace(/^_|_$/g, '').slice(0, 40);
+        const moTa = String(b.mo_ta || '').trim().slice(0, 300);
+        const mau = !!b.mau;
+        if (id.length < 2 || moTa.length < 2) return err('Cần nhập tên ảnh và mô tả ngắn.');
+        // nếu mô tả là tiếng Việt -> dịch ngắn sang tiếng Anh bằng LLM miễn phí để Flux vẽ chuẩn xác hơn
+        let subj = moTa;
+        if (/[^\x00-\x7F]/.test(moTa)) {
+          const tr = await goiAI(env, `Translate this image description into a concise English visual subject (max 15 words, no quotes, no explanation): ${moTa}`, t => t.trim().length > 2 && t.trim().length < 200);
+          if (tr.t) subj = tr.t.replace(/^["']|["']$/g, '').trim();
+        }
+        const prompt = mau
+          ? `Vintage hand-drawn ink sketch illustration with subtle selective watercolor accents of ${subj}, clean black pen outlines, minimalist explainer video doodle style, centered and isolated on pure solid white #FFFFFF background, generous white margin, no frame, no border, no text, no watermark`
+          : `Minimalist hand-drawn black ink and pencil sketch engraving illustration of ${subj}, Stay Growth explainer video style, crisp clean dark ink lines on pure solid white #FFFFFF background, centered, ample empty white margin around subject, high contrast, no grey background, no frame, no border, no text, no watermark`;
+        const res = await env.AI.run('@cf/black-forest-labs/flux-1-schnell', { prompt, steps: 4 });
+        const b64 = res && res.image;
+        if (!b64) return err('AI chưa trả về ảnh, thử lại sau vài giây.', 502);
+        const path = `giay_co/anh/${id}.jpg`;
+        const old = await ghJson(env, `/contents/${path}`);
+        const up = await gh(env, `/contents/${path}`, { method: 'PUT', body: JSON.stringify({ message: `Giấy cổ: AI vẽ ${id}`, content: b64, sha: old && old.sha || undefined }) });
+        if (!up.ok) return err('AI đã vẽ nhưng không lưu được lên GitHub: ' + up.status, 502);
+        return json({ ok: true, id, file: `${id}.jpg`, prompt: subj, dataUrl: `data:image/jpeg;base64,${b64}` });
+      }
+      if (p === '/api/gc/tao' && req.method === 'POST') {
+        const d = await req.json(), script = String(d.script || '');
+        if (script.trim().length < 20) return err('Kịch bản quá ngắn.');
+        if (script.length > 45000) return err('Kịch bản quá dài.');
+        const id = Date.now().toString(36) + Math.random().toString(36).slice(2, 6);
+        const job = JSON.stringify({
+          id, script,
+          khung: ['ngang', 'doc', 'ca_hai'].includes(d.khung) ? d.khung : 'ngang',
+          giong: String(d.giong || 'Hải Đăng').slice(0, 40),
+          nhac: String(d.nhac || 'tat').replace(/[^a-z0-9_]/g, '').slice(0, 40),
+          nhac_vol: Math.max(0, Math.min(100, Number(d.nhac_vol ?? 35) || 0)),
+          phude: !!d.phude,
+        });
+        const r = await gh(env, `/actions/workflows/${GC_WF}/dispatches`, { method: 'POST', body: JSON.stringify({ ref: 'main', inputs: { job_id: id, job } }) });
+        if (!r.ok) return err('GitHub không nhận lệnh dựng (' + r.status + '): ' + (await r.text()).slice(0, 200), 502);
+        return json({ ok: true, id });
+      }
+      gc = p.match(/^\/api\/gc\/trangthai\/([a-z0-9]+)$/);
+      if (gc) return json(await status(env, gc[1], 'gc', GC_WF));
+      gc = p.match(/^\/gc\/v\/([a-z0-9]+)(?:\/(tai|bia|doc|doc_tai))?$/);
+      if (gc) return videoProxy(req, env, gc[1], gc[2] === 'tai' ? '1' : gc[2] || '', 'gc');
+      if (p === '/api/gc/ds') return json(await dsPhim(env, new URL(req.url), 'gc-', i => ({ file_doc: i.file_doc || '', khung: i.khung || 'ngang', phude: !!i.phude })));
+      if (p === '/api/gc/xoa' && req.method === 'POST') {
+        const id = String((await req.json()).id || '').replace(/[^a-z0-9]/g, '');
+        const rel = id && await ghJson(env, `/releases/tags/gc-${id}`);
+        if (rel) {
+          await gh(env, `/releases/${rel.id}`, { method: 'DELETE' });
+          await gh(env, `/git/refs/tags/gc-${id}`, { method: 'DELETE' });
         }
         return json({ ok: true });
       }

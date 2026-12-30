@@ -1,0 +1,57 @@
+TÊN: 5 Thói Quen Tăng IQ Nhanh Chóng
+KHUNG: ngang
+GIỌNG: Hải Đăng
+NHẠC: tat
+PHỤ ĐỀ: tat
+
+--- CẢNH: tiêu đề
+LỜI: Điều gì sẽ xảy ra nếu một trong những điều lớn nhất mọi người tin về IQ thực ra chỉ là lời đồn?
+HIỆN: *Điều* Ít Ai Biết Về IQ
+
+--- CẢNH: trái phải
+LỜI: Hầu hết mọi người tin rằng bạn sinh ra đã thông minh, hoặc là không.
+HIỆN: chi_phai | *Sự* Thật?
+
+--- CẢNH: vòng cung
+LỜI: Nhưng thực tế, niềm tin IQ bất biến hoàn toàn là một lời đồn.
+HIỆN: nao -> *Lời* Đồn?
+
+--- CẢNH: rẽ nhánh
+LỜI: Khoa học hiện đại chứng minh bạn hoàn toàn có thể nâng cấp não bộ bằng việc đọc sách và chủ động ghi chép mỗi ngày.
+HIỆN: dau_nao -> doc_sach ; viet_bai
+
+--- CẢNH: quy trình
+LỜI: Gen di truyền chỉ quyết định vạch xuất phát. Còn bộ não của bạn thì liên tục thay đổi suốt cả cuộc đời.
+HIỆN: dna -> leo_thang ; nao -> dao_kho_bau
+
+--- CẢNH: tăng trưởng
+LỜI: Những thói quen bạn lặp lại hàng ngày có thể cải thiện mạnh mẽ cách bạn tư duy, học hỏi và giải quyết vấn đề.
+HIỆN: da_man_hinh + tang_truong
+
+--- CẢNH: trái phải
+LỜI: Hãy nhớ: sự lặp lại đúng cách tạo nên sức mạnh nhận thức vượt trội.
+HIỆN: ngon_ngu | hai_nguoi_ghep
+
+--- CẢNH: gạch bỏ
+LỜI: Thành công của những bộ óc vĩ đại không bao giờ đến chỉ sau một đêm.
+HIỆN: giang_bang:THÀNH CÔNG + dau_x
+
+--- CẢNH: mục
+LỜI: Thói quen số một: Họ luôn giữ sự tò mò.
+HIỆN: Thói quen số *1.* | *Họ* Luôn Tò Mò
+
+--- CẢNH: trái phải
+LỜI: Thay vì chấp nhận mọi thứ hiển nhiên, họ luôn đặt ra những câu hỏi sâu sắc.
+HIỆN: thac_mac | *Tại* Sao Lại Thế?
+
+--- CẢNH: hàng ngang
+LỜI: Như cái này hoạt động ra sao, và làm thế nào để làm tốt hơn nữa?
+HIỆN: dam_may:*Hoạt* Động Ra Sao? | dam_may:*Làm* Sao Tốt Hơn?
+
+--- CẢNH: tỏa tròn
+LỜI: Sự tò mò thôi thúc họ đọc sách, xem video kiến thức, học kỹ năng mới và khám phá ý tưởng táo bạo.
+HIỆN: nao -> sach, video, nao_den, bong_den
+
+--- CẢNH: đơn
+LỜI: Còn đa số mọi người thì ngừng học hỏi ngay khi rời khỏi ghế nhà trường. Hãy bắt đầu thay đổi từ hôm nay!
+HIỆN: nam_sofa | *Đừng* Ngừng Học Hỏi!
