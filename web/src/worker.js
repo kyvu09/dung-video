@@ -595,8 +595,8 @@ export default {
           if (tr.t) subj = tr.t.replace(/^["']|["']$/g, '').trim();
         }
         const prompt = mau
-          ? `Vintage hand-drawn ink sketch illustration with subtle selective watercolor accents of ${subj}, clean black pen outlines, minimalist explainer video doodle style, centered and isolated on pure solid white #FFFFFF background, generous white margin, no frame, no border, no text, no watermark`
-          : `Minimalist hand-drawn black ink and pencil sketch engraving illustration of ${subj}, Stay Growth explainer video style, crisp clean dark ink lines on pure solid white #FFFFFF background, centered, ample empty white margin around subject, high contrast, no grey background, no frame, no border, no text, no watermark`;
+          ? `Clean vintage pen-and-ink sketch illustration with subtle selective watercolor tint of ${subj}, crisp black contour outlines, Stay Growth YouTube explainer style, single isolated subject centered on pure flat #FFFFFF white background, wide empty white margin, no shading box, no paper texture, no frame, no border, no text, no watermark`
+          : `Clean minimalist hand-drawn black ink sketch engraving of ${subj}, Stay Growth YouTube explainer style, crisp bold black pen lines with light crosshatching, single isolated subject centered on pure flat #FFFFFF white background, wide empty white margin, pure white background with zero gray wash, no frame, no border, no text, no watermark`;
         const res = await env.AI.run('@cf/black-forest-labs/flux-1-schnell', { prompt, steps: 4 });
         const b64 = res && res.image;
         if (!b64) return err('AI chưa trả về ảnh, thử lại sau vài giây.', 502);

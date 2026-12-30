@@ -53,7 +53,9 @@
   .imgbox{border:1px solid var(--line);border-radius:12px;padding:10px;margin-top:8px;background:#faf4e8}
   .imgrow{display:flex;gap:10px;align-items:flex-start;padding:8px 0;border-bottom:1px solid var(--line)}
   .imgrow:last-child{border-bottom:0;padding-bottom:0}
-  .imgrow img,.imgrow .ph{width:76px;height:76px;border-radius:10px;object-fit:contain;background:#f0dcba;border:1px solid var(--line);flex:none;display:flex;align-items:center;justify-content:center;font-size:11px;color:var(--muted);text-align:center}
+  .imgrow img,.imgrow .ph{width:76px;height:76px;border-radius:10px;object-fit:contain;background:#ecd5ab;border:1px solid var(--line);flex:none;display:flex;align-items:center;justify-content:center;font-size:11px;color:var(--muted);text-align:center}
+  .imgrow .thumb{width:76px;height:76px;border-radius:10px;background:radial-gradient(circle,#f4e5c8,#cfa872);border:1px solid var(--line);flex:none;overflow:hidden;display:flex;align-items:center;justify-content:center;padding:4px}
+  .imgrow .thumb img{width:100%;height:100%;object-fit:contain;mix-blend-mode:multiply;border:0;background:none;border-radius:0}
   .imgrow .meta{flex:1;min-width:0}
   .tag{display:inline-block;font-size:11px;font-weight:700;padding:2px 7px;border-radius:6px;background:#f2e2c4;color:var(--gold2)}
   .tag.ok{background:#e2f5e7;color:#1b6b32;margin:0;border:0}
@@ -276,7 +278,7 @@ function buildPrompt() {
   const words = Math.round(LEN * 3.1);
   const td = window.GC.tuDien();
   const aiRule = $('useAiImg').checked
-    ? `- Khi cần chân dung nhân vật nổi tiếng hoặc hình minh họa đặc thù không có trong danh sách người que/icon (VD: Einstein, Edison, cổ phiếu, khủng long...), hãy đặt mã ảnh @ten_khong_dau trong dòng HIỆN và khai báo mô tả tiếng Anh ngắn gọn ở đầu kịch bản theo dạng:\n  ẢNH: @einstein = Albert Einstein vintage black ink portrait\n  (Chỉ dùng tối đa 3–6 ảnh riêng @... cho những cảnh đắt giá nhất.)`
+    ? `- Khi cảnh nhắc đến nhân vật nổi tiếng (Einstein, Edison, Tesla…), đồ vật đặc thù, hoặc hình ảnh minh họa sinh động ngoài danh sách người que/icon, HÃY chủ động đặt mã ảnh @ten_khong_dau trong dòng HIỆN và khai báo mô tả tiếng Anh ngắn gọn, trực quan ở đầu kịch bản theo dạng:\n  ẢNH: @einstein = Albert Einstein vintage black ink engraving portrait\n  (Khuyên dùng 3–6 ảnh riêng @... cho các cảnh đắt giá để video phong phú như kênh Stay Growth; máy sẽ tự vẽ nét chì miễn phí bằng AI.)`
     : `- Chỉ dùng các tư thế người que và biểu tượng có sẵn trong danh sách bên dưới, không tạo mã @ảnh mới.`;
 
   return `Bạn là biên kịch kiêm đạo diễn video phong cách "Stay Growth" (nền giấy cổ, người que nét chì vẽ tay động, từ khóa gõ máy chữ nhấn màu đỏ, không phụ đề thừa).
@@ -310,8 +312,8 @@ HIỆN: <các phần tử hiển thị khớp với lời đọc>
 - đơn: 1 cảnh người que lớn, có thể kèm chữ ngắn bên trên (VD: HIỆN: nam_sofa | *Đừng* Ngừng Học)
 
 4. CÁCH NHẤN MẠNH KEYWORD:
-- Bọc chữ cái đầu hoặc từ khóa đắt giá nhất trong dấu *...* để máy tô ĐỎ và gõ máy chữ (VD: *What* If, *Lời* Đồn?, Thói quen số *1.*, *Đừng* Bỏ Cuộc).
-- Các tư thế đặc biệt nhận chữ tùy biến sau dấu hai chấm: quyet_tam:*Tôi* Sẽ Làm!, giang_bang:THÀNH CÔNG, om_so:5, dam_may:*Tại* Sao?.
+- Chỉ bọc 1–2 từ khóa đắt giá nhất (hoặc 1 chữ cái đầu) trong dấu *...* để máy tô ĐỎ và gõ máy chữ. TUYỆT ĐỐI KHÔNG bọc cả câu trong *...* (VD đúng: *Điều* Ít Ai Biết, Thói quen số *1.*, quyet_tam:*Mỗi* Ngày Một Chút!; VD sai: *Mỗi Ngày Một Chút!*).
+- Các tư thế đặc biệt nhận chữ ngắn gọn (tối đa 4–6 từ) sau dấu hai chấm: quyet_tam:*Tôi* Sẽ Làm!, giang_bang:THÀNH CÔNG, om_so:5, dam_may:*Tại* Sao?.
 
 5. DANH SÁCH TƯ THẾ NGƯỜI QUE CÓ SẴN:
 ${td.nguoi.join(', ')}
@@ -378,7 +380,7 @@ function renderImgPanel() {
     const desc = esc(anhMap[id] || id.replace(/_/g, ' '));
     const src = IMG_OBJ[id] ? IMG_OBJ[id].src : (has ? `/gc/anh/${id}.jpg` : '');
     return `<div class="imgrow">
-      ${has && src ? `<img src="${src}" alt="${id}">` : `<div class="ph">@${id}<br>Chưa có</div>`}
+      ${has && src ? `<div class="thumb"><img src="${src}" alt="${id}"></div>` : `<div class="ph">@${id}<br>Chưa có</div>`}
       <div class="meta">
         <div class="row" style="justify-content:space-between;margin-bottom:4px">
           <b>@${id}</b>
