@@ -571,7 +571,7 @@ function getPanelIds() {
 function renderImgPanel() {
   const anhMap = (TL && TL.kb && TL.kb.anh) || {};
   const ids = getPanelIds();
-  const miss = ids.filter(id => !SAVED_FILES.has(id) && !DRAFTS.has(id));
+  const miss = ids.filter(id => !SAVED_FILES.has(id) && !(DRAFTS.get(id) && DRAFTS.get(id).mattedUrl));
   const readyDrafts = [...DRAFTS.entries()].filter(([, d]) => d && d.mattedUrl && !d.busy);
   $('aiAllBtn').classList.toggle('hide', !miss.length);
   $('saveAllBtn').classList.toggle('hide', !readyDrafts.length);
@@ -581,13 +581,18 @@ function renderImgPanel() {
   }
   $('imgList').innerHTML = ids.map(id => {
     const draft = DRAFTS.get(id);
+    const hasDraftImg = !!(draft && draft.mattedUrl);
     const has = SAVED_FILES.has(id);
     const desc = esc((draft && draft.desc) || anhMap[id] || id.replace(/_/g, ' '));
     const src = (draft && draft.mattedUrl) || (IMG_OBJ[id] ? IMG_OBJ[id].src : (has ? `/gc/anh/${SAVED_FILES.get(id)}` : ''));
-    const statusHtml = draft
-      ? (draft.busy ? `<span class="tag draft"><span class="spin"></span>Đang vẽ nháp...</span>` : `<span class="tag draft">Bản nháp · chưa lưu</span>`)
-      : (has ? `<span class="tag ok">Đã lưu kho</span>` : `<span class="tag miss">Chưa có ảnh</span>`);
-    const actionsHtml = draft && !draft.busy
+    const statusHtml = draft && draft.busy
+      ? `<span class="tag draft"><span class="spin"></span>Đang vẽ nháp...</span>`
+      : hasDraftImg
+        ? `<span class="tag draft">Bản nháp · chưa lưu</span>`
+        : draft && draft.err
+          ? `<span class="tag miss">Lỗi · bấm vẽ lại</span>`
+          : (has ? `<span class="tag ok">Đã lưu kho</span>` : `<span class="tag miss">Chưa có ảnh</span>`);
+    const actionsHtml = hasDraftImg && !draft.busy
       ? `<button class="btn teal sm" onclick="approveDraft('${id}')">✅ Lưu vào kho</button>
          <button class="btn blue sm" onclick="aiDraftOne('${id}')">↻ Vẽ lại</button>
          <button class="btn ghost sm" onclick="discardDraft('${id}')">✕ Bỏ nháp</button>`
@@ -649,7 +654,7 @@ function discardDraft(id) {
 }
 
 async function drawAllMissing() {
-  const ids = getPanelIds().filter(id => !SAVED_FILES.has(id) && !DRAFTS.has(id));
+  const ids = getPanelIds().filter(id => !SAVED_FILES.has(id) && !(DRAFTS.get(id) && DRAFTS.get(id).mattedUrl));
   if (!ids.length) return;
   const b = $('aiAllBtn'); b.disabled = true;
   for (let i = 0; i < ids.length; i++) {

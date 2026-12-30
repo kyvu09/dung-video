@@ -603,7 +603,6 @@ export default {
         const id = String(b.id || '').toLowerCase().replace(/[^a-z0-9_]/g, '_').replace(/^_|_$/g, '').slice(0, 40);
         const moTa = String(b.mo_ta || '').trim().slice(0, 300);
         const steps = Math.max(4, Math.min(8, Number(b.steps) || 6));
-        const seed = Number.isFinite(Number(b.seed)) && Number(b.seed) > 0 ? Math.floor(Number(b.seed)) : Math.floor(Math.random() * 2147483640) + 1;
         if (id.length < 2 || moTa.length < 2) return err('Cần nhập tên ảnh và mô tả ngắn.');
         // dịch mô tả tiếng Việt sang tiếng Anh súc tích để Flux vẽ chuẩn xác hơn
         let subj = moTa;
@@ -614,7 +613,7 @@ export default {
         const prompt = `Bright modern editorial hand-drawn sketchbook illustration of a single isolated ${subj}; clean slightly organic dark blue-gray ink outlines (#24303C), flat marker and light watercolor fills using a limited harmonious palette of coral red (#E6544F), teal green (#2E9B88), golden yellow (#E8B339), cobalt blue (#4C72C4) and crisp white highlights; centered, fully visible, generous empty white margin on a pure solid flat #FFFFFF white background; strictly no text, no letters, no numbers, no watermark, no frame, no border, no extra objects, no 3D render, no photorealism, no colored background, no paper texture, no heavy drop shadow`;
         let res;
         try {
-          res = await env.AI.run('@cf/black-forest-labs/flux-1-schnell', { prompt, steps, seed });
+          res = await env.AI.run('@cf/black-forest-labs/flux-1-schnell', { prompt, steps });
         } catch (aiErr) {
           const msg = String(aiErr && aiErr.message || aiErr);
           if (/429|quota|limit|neuron|capacity/i.test(msg)) {
@@ -625,7 +624,7 @@ export default {
         const b64 = res && res.image;
         if (!b64) return err('AI chưa trả về ảnh, thử bấm Vẽ lại sau vài giây.', 502);
         // Trả về bản NHÁP (chưa commit lên GitHub) để trình duyệt tách nền trắng & người dùng duyệt trước khi Lưu
-        return json({ ok: true, draft: true, id, seed, steps, prompt: subj, dataUrl: `data:image/jpeg;base64,${b64}` });
+        return json({ ok: true, draft: true, id, steps, prompt: subj, dataUrl: `data:image/jpeg;base64,${b64}` });
       }
       if (p === '/api/gc/goi-y' && req.method === 'POST') {
         if (!env.AI) return err('Chưa bật Workers AI trên Cloudflare.');
