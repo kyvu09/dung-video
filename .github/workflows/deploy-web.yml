@@ -15,26 +15,38 @@ env:
 jobs:
   deploy:
     runs-on: ubuntu-latest
-    defaults:
-      run:
-        working-directory: web
     env:
       CLOUDFLARE_API_TOKEN: ${{ secrets.CF_API_TOKEN }}
       CLOUDFLARE_ACCOUNT_ID: 88218c97ea3e8ea9e457ac0c84db9532
     steps:
+      - name: Kiem tra CF_API_TOKEN
+        if: ${{ env.CLOUDFLARE_API_TOKEN == '' }}
+        run: |
+          echo "Chua khai bao secret CF_API_TOKEN tren GitHub Actions -> bo qua buoc tu dong deploy."
+          echo "Neu muon GitHub tu deploy moi lan push web/, them secret CF_API_TOKEN vao Settings > Secrets and variables > Actions."
       - uses: actions/checkout@v4
+        if: ${{ env.CLOUDFLARE_API_TOKEN != '' }}
       - uses: actions/setup-node@v4
+        if: ${{ env.CLOUDFLARE_API_TOKEN != '' }}
         with:
           node-version: "22"
       - name: Dang web
+        if: ${{ env.CLOUDFLARE_API_TOKEN != '' }}
+        working-directory: web
         run: npx --yes wrangler@4 deploy
       - name: Cai ma bi mat
+        if: ${{ env.CLOUDFLARE_API_TOKEN != '' }}
+        working-directory: web
         env:
           GH_TOKEN: ${{ secrets.GH_PAT }}
           APP_PASSWORD: ${{ secrets.APP_PASSWORD }}
           CLAUDE_KEY: ${{ secrets.CLAUDE_KEY }}
           SUPADATA_KEY: ${{ secrets.SUPADATA_KEY }}
         run: |
-          node -e 'const e=process.env,o={GH_TOKEN:e.GH_TOKEN,APP_PASSWORD:e.APP_PASSWORD};for(const k of ["CLAUDE_KEY","SUPADATA_KEY"])if(e[k])o[k]=e[k];process.stdout.write(JSON.stringify(o))' > /tmp/s.json
-          npx --yes wrangler@4 secret bulk /tmp/s.json
-          rm /tmp/s.json
+          node -e 'const e=process.env,o={};for(const k of ["GH_TOKEN","APP_PASSWORD","CLAUDE_KEY","SUPADATA_KEY"])if(e[k])o[k]=e[k];if(Object.keys(o).length)require("fs").writeFileSync("/tmp/s.json",JSON.stringify(o))'
+          if [ -f /tmp/s.json ]; then
+            npx --yes wrangler@4 secret bulk /tmp/s.json
+            rm /tmp/s.json
+          else
+            echo "Khong co secret moi tren GitHub -> giu nguyen cac secret hien co tren Cloudflare."
+          fi
