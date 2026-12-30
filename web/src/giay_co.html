@@ -109,7 +109,7 @@
     <!-- BƯỚC 1 -->
     <div class="card">
       <h2><span>1</span>Lấy câu lệnh viết kịch bản</h2>
-      <p class="muted">Nhập chủ đề, chép câu lệnh dán vào ChatGPT / Gemini. AI tự biết toàn bộ <b>52 đồ vật sẵn + kho riêng của bạn</b> và chủ động đề xuất <code>@hình_mới</code> cho các ý đặc thù.</p>
+      <p class="muted">Nhập chủ đề, chọn chế độ tạo hình (mặc định <b>Sáng tạo tự do — không kèm danh sách kho</b> để AI tự nghĩ đồ vật mới sát 100% nội dung), rồi chép câu lệnh dán vào ChatGPT / Gemini.</p>
       <label>Chủ đề video</label>
       <input type="text" id="topic" placeholder="VD: Thiên tài còn phải nỗ lực, tại sao bạn lại bỏ cuộc?">
       <label>Ý tưởng hoặc dàn ý riêng (không bắt buộc)</label>
@@ -121,11 +121,11 @@
         <button class="chip" data-s="180">3 phút</button>
         <button class="chip" data-s="300">5 phút</button>
       </div>
-      <label>Mức độ dùng hình minh họa AI vẽ riêng (@tên_ảnh)</label>
+      <label>Nguồn hình minh họa trong câu lệnh AI</label>
       <div class="row" id="aiLevels">
-        <button class="chip" data-lv="kho">Chỉ kho sẵn</button>
-        <button class="chip on" data-lv="can_bang">Cân bằng (khuyên dùng)</button>
-        <button class="chip" data-lv="sang_tao">Vẽ riêng tối đa</button>
+        <button class="chip on" data-lv="sang_tao">Sáng tạo tự do (không kèm kho)</button>
+        <button class="chip" data-lv="can_bang">Kết hợp kho + vẽ mới</button>
+        <button class="chip" data-lv="kho">Chỉ dùng kho sẵn</button>
       </div>
       <p class="row" style="margin-top:12px">
         <button class="btn" onclick="copyPrompt()">Chép câu lệnh cho AI</button>
@@ -279,7 +279,7 @@ const esc = s => String(s || '').replace(/[&<>"]/g, c => ({ '&': '&amp;', '<': '
 const normVi = s => String(s || '').normalize('NFD').replace(/[\u0300-\u036f]/g, '').replace(/đ/g, 'd').replace(/Đ/g, 'D').toLowerCase();
 const VOICES = ['Hải Đăng', 'Thiện Minh', 'Quốc Tuấn', 'Phạm Tuyên', 'Xuân Vĩnh', 'Thanh Bình', 'Minh Đức', 'Đoan Trang', 'Ngọc Huyền', 'Trúc Ly', 'Ngọc Linh', 'Quỳnh Anh', 'Mai Anh'];
 
-let LEN = 120, AI_LEVEL = 'can_bang', VAT_TAB = 'all';
+let LEN = 120, AI_LEVEL = 'sang_tao', VAT_TAB = 'all';
 let TL = null, PLAYING = false, CUR_T = 0, LAST_TS = 0, PV_MODE = 'ngang', ACTIVE_SCENE = -1;
 let SAVED_FILES = new Map(); // id -> exact filename
 let IMG_OBJ = {};            // id -> Image
@@ -339,7 +339,7 @@ function getCustomSavedIds() {
   return [...SAVED_FILES.keys()].filter(id => !builtins.has(id)).sort();
 }
 
-// ---------------- câu lệnh Bước 1 (Ưu tiên khớp nghĩa + tự đưa kho riêng vào prompt) ----------------
+// ---------------- câu lệnh Bước 1 (mặc định KHÔNG đính kèm kho để AI tự do sáng tạo đồ vật mới sát 100% nội dung) ----------------
 function buildPrompt() {
   const topic = $('topic').value.trim() || '(chủ đề của bạn)';
   const idea = $('idea').value.trim();
@@ -347,45 +347,26 @@ function buildPrompt() {
   const words = Math.round(LEN * 3.1);
   const td = window.GC.tuDien();
   const customSaved = getCustomSavedIds();
+  const minNew = Math.max(5, Math.round(scenes * 0.6));
+  const maxNew = Math.max(8, Math.round(scenes * 0.9));
 
-  let aiRule = '';
-  if (AI_LEVEL === 'kho') {
-    aiRule = `- Chỉ chọn đồ vật có sẵn trong danh sách kho bên dưới, tránh lặp lại cùng 1 đồ vật ở các cảnh gần nhau.`;
-  } else if (AI_LEVEL === 'sang_tao') {
-    aiRule = `- KHỚP NGHĨA LÀ ƯU TIÊN SỐ 1: Hãy chủ động sáng tạo đồ vật minh họa riêng @ten_khong_dau cho hầu hết các cảnh quan trọng (6–12 hình riêng @... mỗi video) để hình ảnh sát 100% với ẩn dụ trong câu LỜI (VD: @dan_violin, @tuong_da, @ngon_hai_dang, @chiec_long_vu). Chỉ dùng hình trong kho sẵn khi thực sự khớp hoàn hảo.
-- Khai báo tất cả mã @... mới ở đầu kịch bản bằng mô tả tiếng Anh 1 đồ vật đơn lập, KHÔNG chữ/số trong hình:
-  ẢNH: @ngon_hai_dang = tall coral and white coastal lighthouse shining golden beam`;
-  } else {
-    aiRule = `- KHỚP NGHĨA LÀ ƯU TIÊN SỐ 1 (TUYỆT ĐỐI KHÔNG ÉP NHÉT HÌNH KHÔNG KHỚP):
-  • Nếu danh sách kho bên dưới đã có đồ vật KHỚP SÁT ý câu LỜI thì dùng ngay mã đó (không lặp cùng 1 hình quá 2 lần trong cả video).
-  • Nếu câu LỜI nói về hình ảnh/ẩn dụ đặc thù chưa có trong kho (VD: đàn violin, bức tượng, cây tre, hải đăng, dây cót, sa mạc...), HÃY CHỦ ĐỘNG tạo mã @ten_khong_dau mới (khuyên có khoảng 4–8 hình riêng @... trong một video 2 phút để hình minh họa sinh động và sát nội dung 100%).
-- Mọi mã @... mới phải khai báo ở đầu kịch bản bằng mô tả tiếng Anh ngắn về ĐÚNG 1 đồ vật đơn lập, không có chữ/số:
-  ẢNH: @ngon_hai_dang = tall coral and white coastal lighthouse shining golden beam`;
-  }
-
-  const extraSavedBlock = customSaved.length
-    ? `\n6. KHO HÌNH RIÊNG ĐÃ LƯU CỦA KÊNH (có thể tái sử dụng ngay bằng @mã):\n${customSaved.map(x => '@' + x).join(', ')}\n`
-    : '';
-
-  return `Bạn là biên kịch kiêm đạo diễn video phong cách "Sổ tay vẽ tay hiện đại" (nền giấy sáng ấm, đồ vật vẽ tay có màu tươi tắn, từ khóa nhấn đỏ san hô & bút highlight vàng, KHÔNG dùng nhân vật stickman).
-Hãy viết kịch bản video tiếng Việt về chủ đề: ${topic}
-${idea ? 'Gợi ý / Dàn ý thêm: ' + idea + '\n' : ''}Độ dài mục tiêu: khoảng ${LEN} giây (~${scenes} cảnh, tổng lời đọc khoảng ${words} tiếng).
-
-QUY TẮC ĐỊNH DẠNG (giữ chính xác để phần mềm tự động dựng phim):
-1. Phần đầu kịch bản:
-TÊN: <Tiêu đề ngắn gọn, thu hút>
-KHUNG: ${$('khung').value}
-GIỌNG: ${$('giong').value}
-NHẠC: ${$('nhac').value}
-PHỤ ĐỀ: ${$('phude').checked ? 'bat' : 'tat'}
-${AI_LEVEL !== 'kho' ? '(Khai báo ngay dưới đây các dòng "ẢNH: @ma_anh = mô tả ngắn tiếng Anh 1 đồ vật đơn lập" cho những hình riêng bạn đề xuất)\n' : ''}
-2. Mỗi cảnh cách nhau 1 dòng trống, gồm ĐÚNG 3 dòng:
---- CẢNH: <1 trong 6 kiểu bố cục bên dưới>
-LỜI: <1–2 câu lời đọc tự nhiên, súc tích, không ký tự đặc biệt>
-HIỆN: <đồ vật và từ khóa khớp sát với câu LỜI>
-
-3. CHỈ DÙNG ĐÚNG 6 KIỂU BỐ CỤC CHUẨN (TUYỆT ĐỐI KHÔNG lặp cùng 1 công thức 3 bước; đa dạng nhịp hình suốt video):
-- tiêu đề: CHỈ dùng tối đa 1–2 lần cả video (câu mở đầu cực ngắn 1 câu, và tối đa 1 lần chuyển chương lớn). KHÔNG nhét bài nói dài vào cảnh tiêu đề trống!
+  // ví dụ bố cục đổi theo chế độ để tránh ghim AI vào các mã cũ khi đang ở chế độ Sáng tạo tự do
+  const layoutExamples = AI_LEVEL === 'sang_tao'
+    ? `- tiêu đề: CHỈ dùng tối đa 1–2 lần cả video (câu mở đầu cực ngắn 1 câu, và tối đa 1 lần chuyển chương lớn). KHÔNG nhét bài nói dài vào cảnh tiêu đề trống!
+  VD: HIỆN: *Sự Thật* Ít Ai Nói Với Bạn
+- đơn: Rất linh hoạt, dùng nhiều nhất (tự nhận 3 dạng khác hẳn nhau & tự đảo trái/phải):
+  (a) 1 đồ vật lớn (+ hiệu ứng tùy chọn "+ dau_x" hoặc "+ tang_truong"): HIỆN: @ngon_hai_dang
+  (b) Đồ vật | câu chữ ngắn: HIỆN: @ban_do_cu | Con đường *thực tế* không bao giờ ==thẳng tắp==
+  (c) Con số nổi bật | giải thích ngắn: HIỆN: 1% | ==Thay đổi== *mỗi ngày*
+- so sánh: Chia đôi nền giấy đối chiếu 2 vế (tối đa 2–3 lần cả video, tránh lạm dụng).
+  VD: HIỆN: sai=@chiec_long_vu : Chờ cảm hứng | dung=@banh_lai_tau : *Chủ động* điều hướng
+- quy trình: Chuỗi 2–3 bước nối bằng mũi tên vẽ tay "->" (có thể viết 2 hàng cách nhau bằng ";").
+  VD: HIỆN: @hat_giong -> @chiec_thuyen_giay -> @ngon_hai_dang
+- tỏa tròn: 1 đồ vật trung tâm + 2–4 đồ vật vệ tinh tỏa cung.
+  VD: HIỆN: @ngon_nen_sang : @cuon_chi_do, @chiec_chia_vang, @ban_do_cu, @hop_nhac_co
+- danh sách: 2–4 ý ngắn hiện lần lượt kèm dấu tích vẽ tay (nên đặt 1 đồ vật mở đầu trước dấu ":").
+  VD: HIỆN: @chiec_la_ban_dong : Thử nghiệm nhỏ | Điều chỉnh ==liên tục== | Giữ *tư duy* mở`
+    : `- tiêu đề: CHỈ dùng tối đa 1–2 lần cả video (câu mở đầu cực ngắn 1 câu, và tối đa 1 lần chuyển chương lớn). KHÔNG nhét bài nói dài vào cảnh tiêu đề trống!
   VD: HIỆN: *5 Thói Quen* Nâng Cấp Tư Duy
 - đơn: Rất linh hoạt, dùng nhiều nhất (tự nhận 3 dạng khác hẳn nhau & tự đảo trái/phải):
   (a) 1 đồ vật lớn (+ hiệu ứng tùy chọn "+ dau_x" hoặc "+ tang_truong"): HIỆN: tang_bang
@@ -398,18 +379,60 @@ HIỆN: <đồ vật và từ khóa khớp sát với câu LỜI>
 - tỏa tròn: 1 đồ vật trung tâm + 2–4 đồ vật vệ tinh tỏa cung.
   VD: HIỆN: nao : sach, bong_den, dong_ho, pin
 - danh sách: 2–4 ý ngắn hiện lần lượt kèm dấu tích vẽ tay (nên đặt 1 đồ vật mở đầu trước dấu ":").
-  VD: HIỆN: but_so : Ngủ đủ giấc | Tắt thông báo ==gây nhiễu== | Viết *3 việc* quan trọng nhất
+  VD: HIỆN: but_so : Ngủ đủ giấc | Tắt thông báo ==gây nhiễu== | Viết *3 việc* quan trọng nhất`;
+
+  let assetSection = '';
+  if (AI_LEVEL === 'sang_tao') {
+    assetSection = `5. QUY TẮC SÁNG TẠO HÌNH MINH HỌA RIÊNG (@mã_ảnh) — TỰ DO HOÀN TOÀN:
+- KHÔNG bị giới hạn bởi kho có sẵn: hãy tự do sáng tạo đồ vật/ẩn dụ mới mang mã @ten_khong_dau cho từng cảnh sao cho KHỚP SÁT 100% với ý nghĩa và hình ảnh gợi ra trong câu LỜI (khoảng ${minNew}–${maxNew} hình riêng khác nhau trong cả video, mỗi hình dùng tối đa 1–2 lần).
+- Ưu tiên đồ vật vật lý cụ thể, độc đáo, dễ nhận ra ngay trong 1 giây (VD: quả cầu pha lê, cỗ máy thời gian, mặt nạ băng lạnh, tấm bản đồ bị rách, ngọn hải đăng, xúc xắc đang tung, cánh cửa hé sáng...). KHÔNG vẽ người stickman, KHÔNG mô tả cả căn phòng phức tạp.
+- BẮT BUỘC khai báo TẤT CẢ mã @... bạn dùng ngay đầu kịch bản theo đúng định dạng (mô tả tiếng Anh súc tích 8–16 từ về ĐÚNG 1 đồ vật đơn lập, không có chữ/số trên đồ vật):
+  ẢNH: @qua_cau_pha_le = glowing translucent crystal ball on brass stand with swirling golden mist`;
+  } else if (AI_LEVEL === 'can_bang') {
+    assetSection = `5. QUY TẮC CHỌN & SÁNG TẠO HÌNH MINH HỌA (ƯU TIÊN SÁNG TẠO MỚI):
+- QUY TẮC CỨNG: TỐI THIỂU 50–60% số cảnh (ít nhất ${Math.max(4, Math.round(scenes * 0.45))}–${minNew} hình) PHẢI là đồ vật sáng tạo MỚI dạng @ten_khong_dau đặc thù cho đúng chủ đề bài này — TUYỆT ĐỐI KHÔNG lười mà nhét các hình chung chung (như nao, bong_den, dong_ho) thay cho ẩn dụ cụ thể trong câu LỜI.
+- Mọi mã @... mới BẮT BUỘC khai báo ở đầu kịch bản bằng mô tả tiếng Anh ngắn (8–16 từ) về ĐÚNG 1 đồ vật đơn lập, không chữ/số:
+  ẢNH: @ngon_hai_dang = tall coral and white coastal lighthouse shining golden beam
+
+6. KHO ${td.do_vat.length} ĐỒ VẬT DỰNG SẴN (CHỈ dùng bổ trợ khi khớp 100%, không lặp quá 2 lần):
+${td.do_vat.join(', ')}`;
+  } else {
+    const extraSavedBlock = customSaved.length
+      ? `\n6. KHO HÌNH RIÊNG ĐÃ LƯU CỦA KÊNH (dùng bằng @mã):\n${customSaved.map(x => '@' + x).join(', ')}\n`
+      : '';
+    assetSection = `5. KHO ${td.do_vat.length} ĐỒ VẬT VẼ TAY CÓ MÀU DỰNG SẴN (KHÔNG STICKMAN):
+${td.do_vat.join(', ')}
+${extraSavedBlock}
+${extraSavedBlock ? '7' : '6'}. QUY TẮC CHỌN HÌNH:
+- Chỉ chọn đồ vật có sẵn trong danh sách kho ở trên, tránh lặp lại cùng 1 đồ vật ở các cảnh gần nhau.`;
+  }
+
+  return `Bạn là biên kịch kiêm đạo diễn video phong cách "Sổ tay vẽ tay hiện đại" (nền giấy sáng ấm, đồ vật vẽ tay có màu tươi tắn, từ khóa nhấn đỏ san hô & bút highlight vàng, KHÔNG dùng nhân vật stickman).
+Hãy viết kịch bản video tiếng Việt về chủ đề: ${topic}
+${idea ? 'Gợi ý / Dàn ý thêm: ' + idea + '\n' : ''}Độ dài mục tiêu: khoảng ${LEN} giây (~${scenes} cảnh, tổng lời đọc khoảng ${words} tiếng).
+
+QUY TẮC ĐỊNH DẠNG (giữ chính xác để phần mềm tự động dựng phim):
+1. Phần đầu kịch bản:
+TÊN: <Tiêu đề ngắn gọn, thu hút>
+KHUNG: ${$('khung').value}
+GIỌNG: ${$('giong').value}
+NHẠC: ${$('nhac').value}
+PHỤ ĐỀ: ${$('phude').checked ? 'bat' : 'tat'}
+${AI_LEVEL !== 'kho' ? '(Khai báo ngay dưới đây TẤT CẢ các dòng "ẢNH: @ma_anh = mô tả ngắn tiếng Anh 8–16 từ về 1 đồ vật đơn lập" cho mọi hình @... bạn dùng)\n' : ''}
+2. Mỗi cảnh cách nhau 1 dòng trống, gồm ĐÚNG 3 dòng:
+--- CẢNH: <1 trong 6 kiểu bố cục bên dưới>
+LỜI: <1–2 câu lời đọc tự nhiên, súc tích, không ký tự đặc biệt>
+HIỆN: <đồ vật và từ khóa khớp sát với câu LỜI>
+
+3. CHỈ DÙNG ĐÚNG 6 KIỂU BỐ CỤC CHUẨN (TUYỆT ĐỐI KHÔNG lặp cùng 1 công thức 3 bước; đa dạng nhịp hình suốt video):
+${layoutExamples}
 
 4. CÁCH NHẤN MẠNH CHỮ & MÔ TẢ ẢNH RIÊNG:
 - Chỉ bọc 1–2 từ đắt giá trong *...* để tô ĐỎ san hô. TUYỆT ĐỐI KHÔNG bọc cả câu trong *...*.
 - Bọc 1 cụm ngắn trong ==...== để quét bút HIGHLIGHT vàng nắng phía sau chữ.
-- Khi khai báo "ẢNH: @ma = ...", CHỈ mô tả 1 đồ vật đơn lập (VD: "simple sailboat on small teal wave"), KHÔNG viết từ "sketchbook", "notebook", "on a desk", "playing card", "with numbers".
+- Khi khai báo "ẢNH: @ma = ...", CHỈ mô tả 1 đồ vật đơn lập (VD: "simple wooden sailboat on small teal wave"), KHÔNG viết từ "sketchbook", "notebook", "on a desk", "playing card", "with numbers", KHÔNG có chữ/số in trên vật.
 
-5. KHO ${td.do_vat.length} ĐỒ VẬT VẼ TAY CÓ MÀU DỰNG SẴN (KHÔNG STICKMAN):
-${td.do_vat.join(', ')}
-${extraSavedBlock}
-${extraSavedBlock ? '7' : '6'}. QUY TẮC CHỌN & VẼ HÌNH MINH HỌA:
-${aiRule}
+${assetSection}
 
 TRẢ VỀ TOÀN BỘ KỊCH BẢN TRONG MỘT KHỐI MÃ DUY NHẤT, không giải thích thêm bên ngoài.`;
 }
