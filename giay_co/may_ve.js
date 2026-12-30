@@ -21,29 +21,80 @@ const ezOut = x => { x = cl(x); return 1 - (1 - x) ** 3; };
 const khongDau = s => String(s || '').normalize('NFD').replace(/[\u0300-\u036f]/g, '').replace(/đ/g, 'd').replace(/Đ/g, 'D').toLowerCase();
 const srng = seed => { let a = (seed >>> 0) || 1; return () => { a |= 0; a = a + 0x6D2B79F5 | 0; let t = Math.imul(a ^ a >>> 15, 1 | a); t = t + Math.imul(t ^ t >>> 7, 61 | t) ^ t; return ((t ^ t >>> 14) >>> 0) / 4294967296; }; };
 
-// ---------------- 20 đồ vật gốc có màu (không chữ, nền trong suốt) ----------------
-const OBJECT_DESCS = {
-  nao: 'stylized human brain, friendly coral pink and cream marker fill, dark blue-gray ink outline',
-  bong_den: 'glowing golden yellow lightbulb with subtle ink rays, crisp white highlight',
-  sach: 'open hardcover book with teal cover, crisp white pages and small coral bookmark',
-  but_so: 'open spiral notebook with golden yellow wooden pencil resting diagonally',
-  kinh_lup: 'handheld magnifying glass with cobalt blue rim, soft sky lens and warm handle',
-  manh_ghep: 'two interlocking jigsaw puzzle pieces, one teal and one golden yellow',
-  dong_ho: 'classic twin-bell coral red alarm clock with pure white face and simple tick marks',
-  lich: 'minimalist desk flip calendar with coral top bar and one teal checkmark',
-  la_ban: 'classic golden brass pocket compass with white dial and coral-cobalt needle',
-  muc_tieu: 'round archery bullseye target in coral red and white with teal feathered arrow in center',
-  bac_thang: 'ascending staircase of 5 teal and cream steps with small coral flag on top',
-  huy_chuong: 'golden achievement star medal hanging from folded coral and cobalt ribbon',
-  pin: 'upright battery filled with bright teal charge bars and small golden lightning emblem',
-  cay_non: 'fresh teal-green seedling sprout with two leaves growing from a small coral terracotta pot',
-  trai_tim: 'warm hand-drawn coral red heart with crisp glossy white highlight',
-  can_bang: 'balanced double-pan scale with cobalt pillar and two golden hanging pans',
-  dien_thoai: 'sleek upright smartphone with minimalist colorful cobalt, coral, yellow app blocks',
-  laptop: 'open modern slate-blue laptop with clean soft-white screen and colorful UI blocks',
-  chia_khoa: 'classic golden yellow key angled diagonally with crisp dark blue-gray ink outline',
-  tien: 'neat stack of teal banknotes wrapped in golden band with two shiny gold coins in front',
+// ---------------- 60 đồ vật gốc có màu (không chữ, nền trong suốt, chia 5 nhóm tìm kiếm tiếng Việt) ----------------
+const OBJECT_META = {
+  // 1) Tư duy & Học tập (12)
+  nao: { g: 'tu_duy', vi: 'Bộ não / tư duy / IQ', en: 'stylized human brain, friendly coral pink and cream marker fill' },
+  bong_den: { g: 'tu_duy', vi: 'Bóng đèn / ý tưởng / sáng tạo', en: 'glowing golden yellow lightbulb with subtle ink rays' },
+  sach: { g: 'tu_duy', vi: 'Sách mở / đọc sách / kiến thức', en: 'open hardcover book with teal cover and coral bookmark' },
+  but_so: { g: 'tu_duy', vi: 'Sổ tay & bút chì / ghi chép / học tập', en: 'open spiral notebook with golden yellow wooden pencil' },
+  kinh_lup: { g: 'tu_duy', vi: 'Kính lúp / phân tích / tìm hiểu / tò mò', en: 'handheld magnifying glass with cobalt blue rim and warm handle' },
+  manh_ghep: { g: 'tu_duy', vi: 'Mảnh ghép / giải pháp / kết hợp / logic', en: 'two interlocking jigsaw puzzle pieces in teal and golden yellow' },
+  ban_co: { g: 'tu_duy', vi: 'Cờ vua / chiến lược / nước đi / tư duy', en: 'cobalt chess king and golden chess knight standing together' },
+  banh_rang: { g: 'tu_duy', vi: 'Bánh răng / hệ thống / vận hành / cơ chế', en: 'three interlocking gears in cobalt blue, teal and golden yellow' },
+  me_cung: { g: 'tu_duy', vi: 'Mê cung / bối rối / lối ra / thử thách', en: 'top-down square maze with slate walls and coral path arrow' },
+  kinh_vien_vong: { g: 'tu_duy', vi: 'Kính viễn vọng / tầm nhìn / tương lai', en: 'golden brass telescope on neat small tripod pointing upward' },
+  thuoc_ke: { g: 'tu_duy', vi: 'Thước kẻ / đo lường / chuẩn xác / kế hoạch', en: 'golden ruler crossed diagonally over teal drafting triangle' },
+
+  // 2) Nỗ lực & Vượt khó (12)
+  muc_tieu: { g: 'vuot_kho', vi: 'Bia mục tiêu / tập trung / trúng đích', en: 'round coral and white archery bullseye target with teal arrow' },
+  bac_thang: { g: 'vuot_kho', vi: 'Bậc thang / từng bước / tiến bộ / thăng tiến', en: 'ascending 5-step teal and cream staircase with coral summit flag' },
+  ngon_nui: { g: 'vuot_kho', vi: 'Ngọn núi / đỉnh cao / chinh phục / thử thách lớn', en: 'snow-capped mountain peak with teal slopes and coral flag' },
+  tang_bang: { g: 'vuot_kho', vi: 'Tảng băng trôi / phần nổi phần chìm / nỗ lực thầm lặng', en: 'floating iceberg cross-section with tiny tip and huge cobalt mass below' },
+  dong_ho_cat: { g: 'vuot_kho', vi: 'Đồng hồ cát / kiên nhẫn / chờ đợi / thời gian trôi', en: 'classic wooden golden hourglass with flowing golden sand' },
+  kim_cuong: { g: 'vuot_kho', vi: 'Kim cương / giá trị / tôi luyện / áp lực tạo kim cương', en: 'sparkling faceted cobalt and sky blue diamond gem' },
+  buc_tuong: { g: 'vuot_kho', vi: 'Bức tường gạch / rào cản / giới hạn / khó khăn', en: 'sturdy coral terracotta brick wall obstacle section' },
+  ngon_lua: { g: 'vuot_kho', vi: 'Ngọn lửa / đam mê / nhiệt huyết / động lực', en: 'vibrant rising golden and coral flame of passion' },
+  ta_tay: { g: 'vuot_kho', vi: 'Tạ tay / rèn luyện / kỷ luật / sức mạnh', en: 'gym workout dumbbell in cobalt plates and teal handle' },
+  giay_chay: { g: 'vuot_kho', vi: 'Giày chạy bộ / hành động / bền bỉ / marathon', en: 'dynamic cobalt running sneaker with white sole and coral stripe' },
+  huy_chuong: { g: 'vuot_kho', vi: 'Huy chương / thành tựu / phần thưởng / xuất sắc', en: 'golden star achievement medal on coral and cobalt ribbon' },
+  chiec_cup: { g: 'vuot_kho', vi: 'Chiếc cúp / chiến thắng / vô địch / đỉnh cao', en: 'gleaming golden champion trophy cup on dark pedestal' },
+
+  // 3) Tâm lý & Định hướng (12)
+  la_ban: { g: 'tam_ly', vi: 'La bàn / định hướng / con đường đúng', en: 'classic golden brass pocket compass with coral-cobalt needle' },
+  can_bang: { g: 'tam_ly', vi: 'Cân thăng bằng / công bằng / so sánh / lựa chọn', en: 'balanced double-pan scale with cobalt pillar and golden pans' },
+  trai_tim: { g: 'tam_ly', vi: 'Trái tim / cảm xúc / yêu thương / sức khỏe tinh thần', en: 'warm hand-drawn coral red heart with glossy white highlight' },
+  mat_na: { g: 'tam_ly', vi: 'Mặt nạ / cảm xúc / giả tạo / tâm lý xã hội', en: 'two overlapping theater masks, smiling gold and thoughtful cobalt' },
+  chiec_guong: { g: 'tam_ly', vi: 'Chiếc gương / tự nhìn lại / phản chiếu bản thân', en: 'handheld oval mirror with golden frame and reflective sky glass' },
+  dam_may_mua: { g: 'tam_ly', vi: 'Mây mưa bão / áp lực / stress / thất bại / lo âu', en: 'slate-blue storm cloud with raindrops and small golden lightning bolt' },
+  mat_troi: { g: 'tam_ly', vi: 'Mặt trời / hy vọng / tích cực / khởi đầu mới', en: 'cheerful glowing golden sun with alternating coral and gold rays' },
+  con_mat: { g: 'tam_ly', vi: 'Con mắt / góc nhìn / quan sát / nhận thức', en: 'clean stylized eye with vibrant cobalt blue iris' },
+  mui_ten_xoay: { g: 'tam_ly', vi: 'Vòng lặp / thói quen / lặp đi lặp lại / chu kỳ', en: 'circular habit loop of three curved arrows in teal, gold and cobalt' },
+  nam_cham: { g: 'tam_ly', vi: 'Nam châm / thu hút / hấp dẫn / tập trung', en: 'U-shaped coral horseshoe magnet with silver tips and gold sparks' },
+  con_duong: { g: 'tam_ly', vi: 'Ngã rẽ con đường / quyết định / lựa chọn cuộc đời', en: 'forking road curving over teal hills with blank signpost' },
+  la_chan: { g: 'tam_ly', vi: 'Chiếc khiên / bảo vệ / vững vàng / chống tiêu cực', en: 'heraldic protective shield in cobalt, teal and golden border' },
+
+  // 4) Công việc & Tài chính (12)
+  dong_ho: { g: 'cong_viec', vi: 'Đồng hồ báo thức / quản lý thời gian / đúng giờ', en: 'classic twin-bell coral red alarm clock with pure white face' },
+  lich: { g: 'cong_viec', vi: 'Tờ lịch / kế hoạch / đều đặn / kỷ luật ngày', en: 'minimalist desk flip calendar with coral top bar and teal checkmark' },
+  dien_thoai: { g: 'cong_viec', vi: 'Điện thoại / xao nhãng / mạng xã hội / công nghệ', en: 'sleek upright smartphone with colorful cobalt, coral, yellow app blocks' },
+  laptop: { g: 'cong_viec', vi: 'Laptop / máy tính / làm việc / hiệu suất', en: 'open modern slate-blue laptop with clean screen and UI blocks' },
+  chia_khoa: { g: 'cong_viec', vi: 'Chìa khóa / bí quyết / mở khóa / giải pháp', en: 'classic golden yellow key angled diagonally' },
+  o_khoa: { g: 'cong_viec', vi: 'Ổ khóa / bí mật / rào cản / bảo mật / khóa kín', en: 'sturdy closed golden padlock with dark steel shackle' },
+  tien: { g: 'cong_viec', vi: 'Tiền bạc / thu nhập / tài chính / đầu tư', en: 'neat stack of teal banknotes with golden band and two gold coins' },
+  ten_lua: { g: 'cong_viec', vi: 'Tên lửa / bứt phá / tăng tốc / khởi nghiệp', en: 'playful white and cobalt rocket launching with coral fins and gold flame' },
+  bieu_do_len: { g: 'cong_viec', vi: 'Biểu đồ tăng / tăng trưởng / phát triển / lợi nhuận', en: 'rising bar chart in cobalt and teal with bold coral upward arrow' },
+  bieu_do_xuong: { g: 'cong_viec', vi: 'Biểu đồ giảm / tụt dốc / suy giảm / thua lỗ', en: 'declining muted slate bar chart with bold coral downward arrow' },
+
+  // 5) Năng lượng & Đời sống
+  pin: { g: 'doi_song', vi: 'Viên pin / năng lượng / sức bền / nạp lại', en: 'upright battery filled with teal charge bars and golden lightning' },
+  cay_non: { g: 'doi_song', vi: 'Cây non / phát triển / gieo hạt / kiên trì nuôi dưỡng', en: 'fresh teal seedling sprout growing from coral terracotta pot' },
+  neo_thuyen: { g: 'doi_song', vi: 'Mỏ neo / giữ vững / kìm hãm / ổn định', en: 'heavy cobalt-slate maritime anchor with golden top ring' },
+  cay_cau: { g: 'doi_song', vi: 'Cây cầu / kết nối / vượt qua / cầu nối', en: 'graceful coral and gold arched bridge over wavy teal water' },
+  ba_lo: { g: 'doi_song', vi: 'Ba lô / hành trang / chuẩn bị / khám phá', en: 'vibrant teal backpack with coral front pocket and gold buckles' },
+  qua_tao: { g: 'doi_song', vi: 'Quả táo / sức khỏe / dinh dưỡng / tự nhiên', en: 'fresh crisp coral-red apple with teal leaf and glossy shine' },
+  mat_trang: { g: 'doi_song', vi: 'Mặt trăng / giấc ngủ / nghỉ ngơi / bình tĩnh', en: 'golden crescent moon beside soft white cloud and tiny golden stars' },
 };
+const OBJECT_DESCS = Object.fromEntries(Object.entries(OBJECT_META).map(([k, v]) => [k, v.en]));
+const OBJECT_VI = Object.fromEntries(Object.entries(OBJECT_META).map(([k, v]) => [k, v.vi]));
+const OBJECT_GROUPS = [
+  { id: 'all', ten: 'Tất cả (52)' },
+  { id: 'tu_duy', ten: 'Tư duy' },
+  { id: 'vuot_kho', ten: 'Vượt khó' },
+  { id: 'tam_ly', ten: 'Tâm lý' },
+  { id: 'cong_viec', ten: 'Công việc' },
+  { id: 'doi_song', ten: 'Đời sống' },
+];
 const OBJECTS = new Set(Object.keys(OBJECT_DESCS));
 const CALLOUT_ICONS = new Set(['dam_may', 'bong_thoai', 'khung_chu']);
 
@@ -55,20 +106,25 @@ const LEGACY_MAP = {
   may_tinh: 'laptop',
   da_man_hinh: 'laptop',
   leo_thang: 'bac_thang',
+  dao_kho_bau: 'kim_cuong',
   hai_nguoi_ghep: 'manh_ghep',
   luot_dt: 'dien_thoai',
   soi_kinh: 'kinh_lup',
-  nang_cup: 'huy_chuong',
+  nang_cup: 'chiec_cup',
   dau_nao: 'nao',
   nao_den: 'bong_den',
-  khoa: 'chia_khoa',
+  khoa: 'o_khoa',
+  bieu_do: 'bieu_do_len',
+  ngon_ngu: 'sach',
+  chay_bo: 'giay_chay',
+  thien: 'mat_trang',
+  nam_sofa: 'mat_trang',
   di_bo_nao: 'nao',
   di_bo_den: 'bong_den',
 };
 const UNSUPPORTED_LEGACY = new Set([
-  'chi_phai', 'chi_trai', 'dao_kho_bau', 'hai_nguoi_dna', 'lop_hoc', 'buon_ghe',
-  'quyet_tam', 'giang_bang', 'nhun_vai', 'om_so', 'thac_mac', 'nam_sofa',
-  'chay_bo', 'thien', 'dna', 'video', 'bieu_do', 'ten_lua', 'ngon_ngu',
+  'chi_phai', 'chi_trai', 'hai_nguoi_dna', 'lop_hoc', 'buon_ghe',
+  'quyet_tam', 'giang_bang', 'nhun_vai', 'om_so', 'thac_mac', 'dna', 'video',
 ]);
 
 // ---------------- nền giấy mỹ thuật sáng ấm #FBF8F0 (cache theo kích thước) ----------------
@@ -1343,18 +1399,19 @@ function bia(ctx, tl, opts = {}) {
 
 const tuDien = () => ({
   do_vat: [...OBJECTS],
+  meta: OBJECT_META,
+  nhom: OBJECT_GROUPS,
+  nhan_vi: OBJECT_VI,
   mo_ta: { ...OBJECT_DESCS },
   bo_cuc: ['tiêu đề', 'đơn', 'so sánh', 'quy trình', 'tỏa tròn', 'danh sách'],
-  // giữ trường cũ rỗng/tương thích nếu có mã gọi tới
   nguoi: [],
   icon: [...OBJECTS],
 });
 
 window.GC = {
   parse, build, draw, bia, loiCua, tuDien,
-  OBJECTS, OBJECT_DESCS,
+  OBJECTS, OBJECT_DESCS, OBJECT_META, OBJECT_VI, OBJECT_GROUPS,
   matteWhiteCanvas, cropAlphaCanvas,
-  // tương thích tên export cũ
   POSES: new Set(),
   ICONS: OBJECTS,
 };

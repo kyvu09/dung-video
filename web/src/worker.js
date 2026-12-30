@@ -627,6 +627,80 @@ export default {
         // Trả về bản NHÁP (chưa commit lên GitHub) để trình duyệt tách nền trắng & người dùng duyệt trước khi Lưu
         return json({ ok: true, draft: true, id, seed, steps, prompt: subj, dataUrl: `data:image/jpeg;base64,${b64}` });
       }
+      if (p === '/api/gc/goi-y' && req.method === 'POST') {
+        if (!env.AI) return err('Chưa bật Workers AI trên Cloudflare.');
+        const b = await req.json();
+        const loi = String(b.loi || '').trim().slice(0, 600);
+        const hien = String(b.hien || '').trim().slice(0, 300);
+        const kieu = String(b.kieu || 'don').trim().slice(0, 40);
+        const forceNew = !!b.force_new;
+        const ds = Array.isArray(b.ds_anh) ? b.ds_anh.map(x => String(x || '').replace(/[^a-z0-9_]/g, '')).filter(Boolean).slice(0, 120) : [];
+        if (loi.length < 4) return err('Cảnh này chưa có câu LỜI để gợi ý hình.');
+        const parseJsonObj = raw => {
+          const m = String(raw || '').match(/\{[\s\S]*\}/);
+          if (!m) return null;
+          try { const o = JSON.parse(m[0]); return o && o.id && (o.mo_ta_en || o.da_co) ? o : null; } catch { return null; }
+        };
+        const rule = forceNew
+          ? `BẮT BUỘC sáng tạo 1 mã đồ vật MỚI (không trùng bất kỳ mã nào trong danh sách kho: ${ds.join(', ')}) thật sát và giàu hình ảnh ẩn dụ với câu LỜI, đặt da_co=false.`
+          : `Nếu trong kho (${ds.join(', ')}) đã có mã KHỚP SÁT 100% với ý chính của câu LỜI thì chọn đúng mã đó (da_co=true); nếu không có hình nào thật sự khớp sát thì sáng tạo 1 mã đồ vật MỚI hoàn toàn sát nội dung (da_co=false).`;
+        const prompt = `Bạn là đạo diễn hình ảnh video giải thích phong cách "Sổ tay vẽ tay" (KHÔNG dùng nhân vật stickman, CHỈ dùng 1 đồ vật/ẩn dụ đơn lập vẽ tay có màu, KHÔNG có chữ/số trong hình).
+Câu LỜI của cảnh (${kieu}): "${loi}"
+Dòng HIỆN hiện tại: "${hien}"
+${rule}
+Trả về DUY NHẤT 1 JSON hợp lệ (không giải thích thêm ngoài JSON):
+{"da_co":false,"id":"ma_khong_dau_ngan","mo_ta_vi":"mô tả ngắn tiếng Việt 4-10 từ","mo_ta_en":"concise concrete visual description of ONE isolated object in English, max 14 words, no text/letters","ly_do":"giải thích 1 câu ngắn vì sao khớp câu LỜI"}`;
+        const { t, loi: errMsg } = await goiAI(env, prompt, x => !!parseJsonObj(x));
+        const obj = parseJsonObj(t);
+        if (!obj) return err('AI chưa gợi ý được hình phù hợp (' + (errMsg || 'thử bấm lại') + ').', 502);
+        const cleanId = String(obj.id || '').toLowerCase().normalize('NFD').replace(/[\u0300-\u036f]/g, '').replace(/đ/g, 'd').replace(/[^a-z0-9_]+/g, '_').replace(/^_|_$/g, '').slice(0, 36) || 'vat_minh_hoa';
+        const inLib = ds.includes(cleanId);
+        return json({
+          ok: true,
+          da_co: !forceNew && inLib,
+          id: cleanId,
+          mo_ta_vi: String(obj.mo_ta_vi || cleanId.replace(/_/g, ' ')).slice(0, 120),
+          mo_ta_en: String(obj.mo_ta_en || obj.mo_ta_vi || cleanId.replace(/_/g, ' ')).slice(0, 180),
+          ly_do: String(obj.ly_do || '').slice(0, 180),
+        });
+      }
+      if (p === '/api/gc/ra-soat' && req.method === 'POST') {
+        if (!env.AI) return err('Chưa bật Workers AI trên Cloudflare.');
+        const b = await req.json();
+        const canh = Array.isArray(b.canh) ? b.canh.slice(0, 28) : [];
+        const ds = Array.isArray(b.ds_anh) ? b.ds_anh.map(x => String(x || '').replace(/[^a-z0-9_]/g, '')).filter(Boolean).slice(0, 120) : [];
+        if (!canh.length) return err('Chưa có cảnh nào để rà soát.');
+        const parseArr = raw => {
+          const m = String(raw || '').match(/\[[\s\S]*\]/);
+          if (!m) return null;
+          try { const a = JSON.parse(m[0]); return Array.isArray(a) ? a : null; } catch { return null; }
+        };
+        const lines = canh.map(c => `#${c.idx} [${c.kieu}] LỜI: ${String(c.loi || '').slice(0, 180)} | HIỆN: ${String(c.hien || '').slice(0, 140)}`).join('\n');
+        const prompt = `Bạn là biên tập hình ảnh cho video "Sổ tay vẽ tay" (chỉ dùng đồ vật vẽ tay có màu, không stickman, không chữ trong hình).
+Kho đồ vật hiện có (${ds.length} mã): ${ds.join(', ')}
+
+Hãy rà soát các cảnh dưới đây và CHỈ liệt kê những cảnh bị: (1) hình minh họa lệch nghĩa câu LỜI, hoặc (2) lặp lại cùng 1 đồ vật quá nhiều lần. Bỏ qua cảnh tiêu đề thuần chữ hoặc cảnh đã khớp đẹp rồi (tối đa 8 gợi ý đắt giá nhất).
+${lines}
+
+Trả về DUY NHẤT 1 mảng JSON (không chữ ngoài JSON), mỗi phần tử có dạng:
+{"idx":2,"da_co":true,"id":"ma_do_vat","mo_ta_vi":"mô tả ngắn tiếng Việt","mo_ta_en":"concise English visual description of one isolated object, no text","ly_do":"1 câu ngắn vì sao đổi sẽ hay hơn"}
+Nếu thấy mọi cảnh đã ổn hết, trả về [].`;
+        const { t, loi: errMsg } = await goiAI(env, prompt, x => !!parseArr(x));
+        const arr = parseArr(t);
+        if (!arr) return err('AI chưa rà soát được (' + (errMsg || 'thử lại sau vài giây') + ').', 502);
+        const items = arr.slice(0, 10).map(o => {
+          const cid = String(o && o.id || '').toLowerCase().normalize('NFD').replace(/[\u0300-\u036f]/g, '').replace(/đ/g, 'd').replace(/[^a-z0-9_]+/g, '_').replace(/^_|_$/g, '').slice(0, 36);
+          return {
+            idx: Number(o && o.idx) || 0,
+            da_co: ds.includes(cid),
+            id: cid,
+            mo_ta_vi: String(o && o.mo_ta_vi || cid.replace(/_/g, ' ')).slice(0, 120),
+            mo_ta_en: String(o && o.mo_ta_en || o && o.mo_ta_vi || cid.replace(/_/g, ' ')).slice(0, 180),
+            ly_do: String(o && o.ly_do || '').slice(0, 180),
+          };
+        }).filter(x => x.idx > 0 && x.id.length >= 2);
+        return json({ ok: true, items });
+      }
       if (p === '/api/gc/tao' && req.method === 'POST') {
         const d = await req.json(), script = String(d.script || '');
         if (script.trim().length < 20) return err('Kịch bản quá ngắn.');
