@@ -742,8 +742,8 @@ Nếu thấy mọi cảnh đã ổn hết, trả về [].`;
           id, script,
           khung: ['ngang', 'doc', 'ca_hai'].includes(d.khung) ? d.khung : 'ngang',
           giong: String(d.giong || 'Hải Đăng').slice(0, 40),
-          nhac: String(d.nhac || 'tat').replace(/[^a-z0-9_]/g, '').slice(0, 40),
-          nhac_vol: Math.max(0, Math.min(100, Number(d.nhac_vol ?? 35) || 0)),
+          nhac: String(d.nhac || 'nhe_nhang').replace(/[^a-z0-9_]/g, '').slice(0, 40),
+          nhac_vol: Math.max(0, Math.min(100, Number(d.nhac_vol ?? 28) || 0)),
           phude: !!d.phude,
         });
         const r = await gh(env, `/actions/workflows/${GC_WF}/dispatches`, { method: 'POST', body: JSON.stringify({ ref: 'main', inputs: { job_id: id, job } }) });

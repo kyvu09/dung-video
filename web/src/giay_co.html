@@ -102,7 +102,7 @@
 <div id="app" class="hide">
 <header>
   <b>Sổ tay vẽ tay</b>
-  <small>52+ đồ vật có màu · AI gợi ý & vẽ miễn phí khớp đúng từng câu · 6 bố cục chuẩn</small>
+  <small>Kinetic Typography · 3 lớp Parallax · Đảo cực & Silence Drop · 7 bố cục chuẩn</small>
 </header>
 <main>
   <div class="grid">
@@ -139,7 +139,7 @@
         <input type="search" id="vatSearch" placeholder="Tìm nhanh (VD: núi, băng, tiền, lửa, tập trung...)" oninput="renderVatGallery()" style="margin-top:8px;font-size:13px;padding:7px 10px">
         <div class="row" id="vatTabs" style="margin-top:7px;gap:4px"></div>
         <div class="vatgrid" id="vatGrid"></div>
-        <p class="muted" style="margin:10px 0 2px"><b>6 kiểu bố cục chuẩn:</b></p>
+        <p class="muted" style="margin:10px 0 2px"><b>7 kiểu bố cục chuẩn:</b></p>
         <div class="refgrid" id="refLayouts"></div>
       </details>
     </div>
@@ -247,10 +247,10 @@
           <div style="flex:1;min-width:140px">
             <label>Nhạc nền</label>
             <select id="nhac" onchange="saveCfg()">
-              <option value="tat">Tắt nhạc (rõ giọng & SFX)</option>
-              <option value="nhe_nhang">Nhẹ nhàng</option>
-              <option value="tram_lang">Trầm lắng</option>
-              <option value="tuoi_sang">Tươi sáng</option>
+              <option value="nhe_nhang" selected>Nhẹ nhàng (khuyên dùng · có Silence Drop)</option>
+              <option value="tram_lang">Trầm lắng (có Silence Drop)</option>
+              <option value="tuoi_sang">Tươi sáng (có Silence Drop)</option>
+              <option value="tat">Tắt nhạc (chỉ giọng & SFX)</option>
             </select>
           </div>
           <div style="flex:1;min-width:140px;padding-top:24px">
@@ -312,7 +312,7 @@ document.querySelectorAll('#aiLevels .chip').forEach(b => b.onclick = () => {
 });
 
 function saveCfg() {
-  localStorage.setItem('gc_cfg', JSON.stringify({ khung: $('khung').value, giong: $('giong').value, nhac: $('nhac').value, phude: $('phude').checked }));
+  localStorage.setItem('gc_cfg', JSON.stringify({ khung: $('khung').value, giong: $('giong').value, nhac: $('nhac').value, phude: $('phude').checked, nhac_v2: 1 }));
 }
 function loadCfg() {
   $('giong').innerHTML = VOICES.map(v => `<option value="${v}">${v}</option>`).join('');
@@ -320,9 +320,11 @@ function loadCfg() {
     const c = JSON.parse(localStorage.getItem('gc_cfg') || '{}');
     if (c.khung) $('khung').value = c.khung;
     if (c.giong && VOICES.includes(c.giong)) $('giong').value = c.giong;
-    if (c.nhac) $('nhac').value = c.nhac;
+    // nâng cấp 1 lần từ mặc định cũ "tat" -> "nhe_nhang" để bật Silence Drop ngay (nếu người dùng tự đổi lại sau thì vẫn giữ)
+    if (c.nhac && (c.nhac_v2 || c.nhac !== 'tat')) $('nhac').value = c.nhac;
+    else $('nhac').value = 'nhe_nhang';
     $('phude').checked = !!c.phude;
-  } catch (e) {}
+  } catch (e) { $('nhac').value = 'nhe_nhang'; }
 }
 
 function fmtT(s) {
@@ -355,7 +357,10 @@ function buildPrompt() {
   const layoutExamples = AI_LEVEL === 'sang_tao'
     ? `- tiêu đề: CHỈ dùng tối đa 1–2 lần cả video (câu mở đầu cực ngắn 1 câu, và tối đa 1 lần chuyển chương lớn). KHÔNG nhét bài nói dài vào cảnh tiêu đề trống!
   VD: HIỆN: *Sự Thật* Ít Ai Nói Với Bạn
-- đơn: Rất linh hoạt, dùng nhiều nhất (tự nhận 3 dạng khác hẳn nhau & tự đảo trái/phải):
+- đảo cực (Nền tối chữ sáng + ngắt nhạc Silence Drop 2 giây): CHỈ dùng 1–2 lần cả video cho câu phản biện / cú twist mạnh nhất! Phần mềm CHỈ đổi sang nền tối khi bạn ghi đúng "--- CẢNH: đảo cực". Nên viết 1 câu sắc gọn (4–12 tiếng) hoặc 2–3 vế ngắn tách bằng "|", ưu tiên thuần chữ Kinetic mạnh (hoặc tối đa 1 đồ vật).
+  VD: HIỆN: Sự thật là *không ai* biết trước ==20 năm==
+  VD nhiều vế nhanh: HIỆN: Một là *xạo* | Hai là *ảo tưởng* | Ba là ==du hành thời gian==
+- đơn: Rất linh hoạt, dùng nhiều nhất (tự nhận 3 dạng khác hẳn nhau & tự đảo 3 góc biên tập):
   (a) 1 đồ vật lớn (+ hiệu ứng tùy chọn "+ dau_x" hoặc "+ tang_truong"): HIỆN: @ngon_hai_dang
   (b) Đồ vật | câu chữ ngắn: HIỆN: @ban_do_cu | Con đường *thực tế* không bao giờ ==thẳng tắp==
   (c) Con số nổi bật | giải thích ngắn: HIỆN: 1% | ==Thay đổi== *mỗi ngày*
@@ -365,11 +370,13 @@ function buildPrompt() {
   VD: HIỆN: @hat_giong -> @chiec_thuyen_giay -> @ngon_hai_dang
 - tỏa tròn: 1 đồ vật trung tâm + 2–4 đồ vật vệ tinh tỏa cung.
   VD: HIỆN: @ngon_nen_sang : @cuon_chi_do, @chiec_chia_vang, @ban_do_cu, @hop_nhac_co
-- danh sách: 2–4 ý ngắn hiện lần lượt kèm dấu tích vẽ tay (nên đặt 1 đồ vật mở đầu trước dấu ":").
+- danh sách: 2–4 ý ngắn hiện lần lượt khớp nhịp đọc kèm dấu tích vẽ tay (nên đặt 1 đồ vật mở đầu trước dấu ":").
   VD: HIỆN: @chiec_la_ban_dong : Thử nghiệm nhỏ | Điều chỉnh ==liên tục== | Giữ *tư duy* mở`
     : `- tiêu đề: CHỈ dùng tối đa 1–2 lần cả video (câu mở đầu cực ngắn 1 câu, và tối đa 1 lần chuyển chương lớn). KHÔNG nhét bài nói dài vào cảnh tiêu đề trống!
   VD: HIỆN: *5 Thói Quen* Nâng Cấp Tư Duy
-- đơn: Rất linh hoạt, dùng nhiều nhất (tự nhận 3 dạng khác hẳn nhau & tự đảo trái/phải):
+- đảo cực (Nền tối chữ sáng + ngắt nhạc Silence Drop 2 giây): CHỈ dùng 1–2 lần cả video cho câu phản biện / cú twist mạnh nhất! Phần mềm CHỈ đổi sang nền tối khi bạn ghi đúng "--- CẢNH: đảo cực". Nên viết ngắn sắc bén (4–12 tiếng) hoặc 2–3 vế ngắn tách bằng "|".
+  VD: HIỆN: Sự thật là *áp lực* lớn nhất đến từ ==chính bạn==
+- đơn: Rất linh hoạt, dùng nhiều nhất (tự nhận 3 dạng khác hẳn nhau & tự đảo 3 góc biên tập):
   (a) 1 đồ vật lớn (+ hiệu ứng tùy chọn "+ dau_x" hoặc "+ tang_truong"): HIỆN: tang_bang
   (b) Đồ vật | câu chữ ngắn: HIỆN: muc_tieu | Chọn *một* mục tiêu rồi làm ==đến nơi đến chốn==
   (c) Con số nổi bật | giải thích ngắn: HIỆN: 1% | ==Tiến bộ== *mỗi ngày*
@@ -379,7 +386,7 @@ function buildPrompt() {
   VD: HIỆN: sach -> but_so -> bong_den
 - tỏa tròn: 1 đồ vật trung tâm + 2–4 đồ vật vệ tinh tỏa cung.
   VD: HIỆN: nao : sach, bong_den, dong_ho, pin
-- danh sách: 2–4 ý ngắn hiện lần lượt kèm dấu tích vẽ tay (nên đặt 1 đồ vật mở đầu trước dấu ":").
+- danh sách: 2–4 ý ngắn hiện lần lượt khớp nhịp đọc kèm dấu tích vẽ tay (nên đặt 1 đồ vật mở đầu trước dấu ":").
   VD: HIỆN: but_so : Ngủ đủ giấc | Tắt thông báo ==gây nhiễu== | Viết *3 việc* quan trọng nhất`;
 
   let assetSection = '';
@@ -421,16 +428,17 @@ NHẠC: ${$('nhac').value}
 PHỤ ĐỀ: ${$('phude').checked ? 'bat' : 'tat'}
 ${AI_LEVEL !== 'kho' ? '(Khai báo ngay dưới đây TẤT CẢ các dòng "ẢNH: @ma_anh = mô tả ngắn tiếng Anh 8–16 từ về 1 đồ vật đơn lập" cho mọi hình @... bạn dùng)\n' : ''}
 2. Mỗi cảnh cách nhau 1 dòng trống, gồm ĐÚNG 3 dòng:
---- CẢNH: <1 trong 6 kiểu bố cục bên dưới>
-LỜI: <1–2 câu lời đọc tự nhiên, súc tích, không ký tự đặc biệt>
+--- CẢNH: <1 trong 7 kiểu bố cục bên dưới>
+LỜI: <lời đọc tự nhiên, không ký tự đặc biệt; ĐAN XEN nhịp cắt: 3–4 cảnh CỰC NGẮN 4–9 tiếng (~1.5–2 giây) cho cú chuyển ý/liệt kê nhanh, xen với cảnh giải thích sâu 16–24 tiếng (~4–5 giây)>
 HIỆN: <đồ vật và từ khóa khớp sát với câu LỜI>
 
-3. CHỈ DÙNG ĐÚNG 6 KIỂU BỐ CỤC CHUẨN (TUYỆT ĐỐI KHÔNG lặp cùng 1 công thức 3 bước; đa dạng nhịp hình suốt video):
+3. CHỈ DÙNG ĐÚNG 7 KIỂU BỐ CỤC CHUẨN (TUYỆT ĐỐI KHÔNG lặp công thức đều đặn; nhớ dùng 1–2 cảnh "đảo cực" ở câu phản biện đắt giá nhất):
 ${layoutExamples}
 
-4. CÁCH NHẤN MẠNH CHỮ & MÔ TẢ ẢNH RIÊNG:
-- Chỉ bọc 1–2 từ đắt giá trong *...* để tô ĐỎ san hô. TUYỆT ĐỐI KHÔNG bọc cả câu trong *...*.
-- Bọc 1 cụm ngắn trong ==...== để quét bút HIGHLIGHT vàng nắng phía sau chữ.
+4. KINETIC TYPOGRAPHY, VẬT MỎ NEO & MÔ TẢ ẢNH RIÊNG:
+- Chỉ bọc 1–2 từ đắt giá trong *...* để PHÓNG TO tương phản cỡ & tô ĐỎ san hô (từ hành động như *rơi*, *sụp đổ*, *áp lực*, *gò bó*, *mở rộng*, *bứt phá*, *ảo tưởng* sẽ tự có hiệu ứng vật lý chữ). TUYỆT ĐỐI KHÔNG bọc cả câu trong *...*.
+- Bọc 1 cụm ngắn trong ==...== để quét bút HIGHLIGHT vàng nắng kèm tiếng bút dạ quẹt giấy.
+- Khi 2 cảnh kề nhau đào sâu cùng 1 ý, bạn có thể giữ lại cùng 1 đồ vật ở cả 2 cảnh để phần mềm tự động trượt/phóng mỏ neo (Match-Cut) cực mượt.
 - Khi khai báo "ẢNH: @ma = ...", CHỈ mô tả 1 đồ vật đơn lập (VD: "simple wooden sailboat on small teal wave"), KHÔNG viết từ "sketchbook", "notebook", "on a desk", "playing card", "with numbers", KHÔNG có chữ/số in trên vật.
 
 ${assetSection}
@@ -1154,7 +1162,7 @@ async function startRender() {
 
     const r = await api('/api/gc/tao', {
       method: 'POST',
-      body: JSON.stringify({ script, khung: $('khung').value, giong: $('giong').value, nhac: $('nhac').value, phude: $('phude').checked })
+      body: JSON.stringify({ script, khung: $('khung').value, giong: $('giong').value, nhac: $('nhac').value, nhac_vol: 28, phude: $('phude').checked })
     });
     localStorage.setItem('gc_job', r.id);
     watchJob(r.id);

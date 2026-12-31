@@ -1,39 +1,43 @@
 TÊN: 5 Thói Quen Nâng Cấp Tư Duy Mỗi Ngày
 KHUNG: ngang
 GIỌNG: Hải Đăng
-NHẠC: tat
+NHẠC: nhe_nhang
 PHỤ ĐỀ: tat
 
 --- CẢNH: tiêu đề
-LỜI: Bạn có biết tư duy sắc bén không phải là món quà bẩm sinh, mà là kết quả của những thói quen nhỏ lặp lại mỗi ngày?
+LỜI: Tư duy sắc bén không phải món quà bẩm sinh, mà là kết quả của những thói quen nhỏ.
 HIỆN: *5 Thói Quen* Nâng Cấp Tư Duy
 
 --- CẢNH: đơn
-LỜI: Chỉ cần cải thiện đều đặn một phần trăm mỗi ngày, sau một năm năng lực của bạn đã hoàn toàn khác biệt.
-HIỆN: 1% | ==Tiến bộ== *mỗi ngày*
+LỜI: Chỉ cần cải thiện đều đặn một phần trăm mỗi ngày, sau một năm năng lực của bạn sẽ bứt phá hoàn toàn.
+HIỆN: 1% | ==Tiến bộ== *mở rộng* mỗi ngày
+
+--- CẢNH: đảo cực
+LỜI: Nhưng sự thật phũ phàng là phần lớn mọi người bỏ cuộc chỉ sau tuần đầu tiên.
+HIỆN: Một là *ảo tưởng* | Hai là *áp lực* | Ba là ==bỏ cuộc sớm==
 
 --- CẢNH: so sánh
-LỜI: Điểm khác biệt nằm ở cách dùng thời gian: thay vì lướt điện thoại vô định, hãy đặt lịch cho một việc quan trọng nhất.
+LỜI: Khác biệt nằm ở cách dùng thời gian: thay vì lướt điện thoại vô định, hãy đặt lịch cho một việc quan trọng nhất.
 HIỆN: sai=dien_thoai : Lướt mạng vô định | dung=lich : *Chủ động* đặt lịch
 
+--- CẢNH: đơn
+LỜI: Hãy giữ chặt chiếc la bàn mục tiêu trước khi tăng tốc.
+HIỆN: la_ban | Chọn *một* hướng rồi đi ==đến cùng==
+
+--- CẢNH: đơn
+LỜI: Khi không còn xao nhãng, la bàn đó sẽ dẫn bạn thoát khỏi cảm giác rơi tự do giữa hàng trăm lựa chọn.
+HIỆN: la_ban | Đừng để tâm trí *rơi* vào ==vòng xoáy==
+
 --- CẢNH: quy trình
-LỜI: Quy trình học hiệu quả luôn đi qua ba bước: đọc sách chọn lọc, ghi chép lại ý cốt lõi, rồi biến nó thành ý tưởng mới.
+LỜI: Quy trình học hiệu quả luôn đi qua ba bước: đọc sách chọn lọc, ghi chép cốt lõi, rồi biến nó thành ý tưởng mới.
 HIỆN: sach -> but_so -> bong_den
 
 --- CẢNH: tỏa tròn
-LỜI: Một bộ não khỏe mạnh cần được nuôi dưỡng đồng đều từ sách vở, ý tưởng mới, kỷ luật thời gian và nguồn năng lượng bền bỉ.
+LỜI: Một bộ não khỏe mạnh cần được nuôi dưỡng đều từ sách vở, ý tưởng mới, kỷ luật thời gian và năng lượng bền bỉ.
 HIỆN: nao : sach, bong_den, dong_ho, pin
 
---- CẢNH: tiêu đề
-LỜI: Thói quen quan trọng nhất: tập trung sâu thay vì làm nhiều việc cùng lúc.
-HIỆN: Nguyên tắc *số 1* | ==Tập Trung== Sâu
-
---- CẢNH: đơn
-LỜI: Mỗi lần bạn bị xao nhãng, bộ não mất rất nhiều năng lượng để quay lại mạch suy nghĩ ban đầu.
-HIỆN: muc_tieu | Chọn *một* mục tiêu rồi làm ==đến nơi đến chốn==
-
 --- CẢNH: danh sách
-LỜI: Hãy bắt đầu ngay tối nay với ba bước đơn giản: ngủ đủ giấc, tắt thông báo không cần thiết và viết sẵn ba việc cho ngày mai.
+LỜI: Bắt đầu ngay tối nay với ba bước nhỏ: ngủ đủ giấc, tắt thông báo gây nhiễu và viết ba việc quan trọng nhất cho ngày mai.
 HIỆN: but_so : Ngủ đủ giấc để nạp *năng lượng* | Tắt thông báo ==gây nhiễu== | Viết *3 việc* quan trọng nhất
 
 --- CẢNH: đơn

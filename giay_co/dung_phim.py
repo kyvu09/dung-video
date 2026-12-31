@@ -77,33 +77,68 @@ def sfx_draw():
 
 
 def sfx_whoosh():
-    """Tiếng lướt gió cực nhẹ giữa các chương / mục lớn."""
-    dur = 0.36
+    """Tiếng lướt gió mềm tinh tế cho cú lia máy quay (Whip-Pan) giữa các cảnh."""
+    dur = 0.26
     n = int(dur * SR)
     t = np.linspace(0.0, 1.0, n, dtype=np.float32)
     air = _pink(n, seed=31)
     nyq = SR * 0.5
-    air = sosfilt(butter(2, 160.0 / nyq, btype='high', output='sos'), air).astype(np.float32)
-    win_len = int(0.026 * SR)
+    air = sosfilt(butter(2, 180.0 / nyq, btype='high', output='sos'), air).astype(np.float32)
+    win_len = int(0.024 * SR)
     hop = win_len // 4
     win = np.hanning(win_len).astype(np.float32)
     out = np.zeros(n, dtype=np.float32)
     wsum = np.zeros(n, dtype=np.float32)
-    env = (np.maximum(0.0, np.sin(np.pi * t)) ** 1.7).astype(np.float32)
+    env = (np.maximum(0.0, np.sin(np.pi * t)) ** 1.6).astype(np.float32)
     for start in range(0, n, hop):
         end = min(n, start + win_len)
         seg = air[start:end]
         if len(seg) < 16:
             continue
         u = (start + 0.5 * len(seg)) / n
-        fc = 280.0 + 1700.0 * (float(env[min(n - 1, int(u * n))]) ** 1.2)
+        fc = 260.0 + 1500.0 * (float(env[min(n - 1, int(u * n))]) ** 1.2)
         flt = sosfilt(butter(1, min(0.92, fc / nyq), btype='low', output='sos'), seg).astype(np.float32)
         w = win[:len(seg)]
         out[start:end] += flt * w
         wsum[start:end] += w
     out /= np.maximum(wsum, 1e-6)
     y = out * env
-    return (y / (np.abs(y).max() + 1e-6) * 0.14).astype(np.float32)
+    return (y / (np.abs(y).max() + 1e-6) * 0.13).astype(np.float32)
+
+
+def sfx_marker(k=0):
+    """Tiếng bút dạ quang highlight quẹt nhanh trên giấy mỹ thuật (khớp lúc ==...== sáng lên)."""
+    dur = 0.19
+    n = int(dur * SR)
+    t = np.linspace(0.0, 1.0, n, dtype=np.float32)
+    air = _pink(n, seed=71 + k * 13)
+    nyq = SR * 0.5
+    lo = (1150.0 + (k % 3) * 140.0) / nyq
+    hi = min(0.92, (3450.0 + (k % 2) * 320.0) / nyq)
+    stroke = sosfilt(butter(2, [lo, hi], btype='band', output='sos'), air).astype(np.float32)
+    # thêm chút ma sát đầu bút dạ (2kHz) nhẹ
+    grit = sosfilt(butter(2, [1950.0 / nyq, 2450.0 / nyq], btype='band', output='sos'), air).astype(np.float32)
+    env = (np.maximum(0.0, t) ** 0.55) * (np.maximum(0.0, 1.0 - t) ** 1.35)
+    env /= (env.max() + 1e-9)
+    y = (stroke * 0.78 + grit * 0.28) * env
+    return (y / (np.abs(y).max() + 1e-6) * 0.17).astype(np.float32)
+
+
+def sfx_impact():
+    """Tiếng trầm ấm (editorial sub-thump) khi đảo cực nền tối hoặc đập con số chốt."""
+    dur = 0.28
+    n = int(dur * SR)
+    t = np.arange(n, dtype=np.float32) / SR
+    # rơi cao độ 128Hz -> 46Hz mượt, có lực nhưng gọn không ù
+    freq = 46.0 + 82.0 * np.exp(-t * 24.0)
+    phase = 2.0 * np.pi * np.cumsum(freq) / SR
+    sub = np.sin(phase) * np.minimum(1.0, t / 0.004) * np.exp(-t * 14.5)
+    thud_noise = _pink(n, seed=97)
+    nyq = SR * 0.5
+    thud = sosfilt(butter(2, 340.0 / nyq, btype='low', output='sos'), thud_noise).astype(np.float32)
+    thud *= np.minimum(1.0, t / 0.003) * np.exp(-t * 32.0)
+    y = sub * 0.85 + thud * 0.32
+    return (y / (np.abs(y).max() + 1e-6) * 0.30).astype(np.float32)
 
 
 def _boxcar(x, k):
@@ -125,7 +160,7 @@ def tron_tieng(tl, giong, nhac, vol, work):
         m = min(len(x), len(vo) - i)
         if m > 0:
             vo[i:i + m] += x[:m]
-    tk = pk = 0
+    tk = pk = mk = 0
     for a in tl['am']:
         ten = a['ten']
         if ten == 'type':
@@ -136,6 +171,10 @@ def tron_tieng(tl, giong, nhac, vol, work):
             snd = sfx_draw()
         elif ten == 'whoosh':
             snd = sfx_whoosh()
+        elif ten == 'marker':
+            snd = sfx_marker(mk); mk += 1
+        elif ten == 'impact':
+            snd = sfx_impact()
         else:
             continue
         i = max(0, int(a['t'] * SR))
@@ -152,11 +191,25 @@ def tron_tieng(tl, giong, nhac, vol, work):
             raw = subprocess.run([FF, '-v', 'error', '-i', f, '-f', 's16le', '-ac', '1', '-ar', str(SR), '-'], capture_output=True).stdout
             m_arr = np.frombuffer(raw, np.int16).astype(np.float32) / 32768.0
             if len(m_arr) >= SR:
-                m_arr = m_arr / (np.sqrt((m_arr ** 2).mean()) + 1e-9) * 0.14 * 10 ** ((-18.0 + (vol - 50) * 0.24) / 20.0)
+                # mức nền êm tinh tế (0.105) để giọng đọc & SFX luôn rõ, đồng thời làm nổi bật cú Silence Drop
+                m_arr = m_arr / (np.sqrt((m_arr ** 2).mean()) + 1e-9) * 0.105 * 10 ** ((-18.0 + (vol - 50) * 0.24) / 20.0)
                 mu = np.tile(m_arr, len(mu) // len(m_arr) + 1)[:len(mu)]
                 env = np.sqrt(np.maximum(0.0, _boxcar(vo ** 2, int(0.05 * SR))))
                 duck = np.clip(_boxcar(np.clip(env / 0.04, 0, 1), int(0.35 * SR)) * 1.6, 0, 1)
                 mu *= (1.0 - 0.55 * duck)
+                # Silence Drop: ngắt nhạc đột ngột 1.5–2.4s tại cảnh đảo cực / câu chốt rồi fade-in lại mượt ở câu sau
+                for drop in (tl.get('lang') or []):
+                    d0 = max(0, int(float(drop.get('t0', 0)) * SR))
+                    d1 = min(len(mu), int(float(drop.get('t1', 0)) * SR))
+                    if d1 <= d0:
+                        continue
+                    fade_out = min(int(0.075 * SR), max(1, d0))
+                    if fade_out > 1:
+                        mu[d0 - fade_out:d0] *= np.linspace(1.0, 0.0, fade_out, dtype=np.float32)
+                    mu[d0:d1] = 0.0
+                    fade_in = min(int(0.65 * SR), len(mu) - d1)
+                    if fade_in > 1:
+                        mu[d1:d1 + fade_in] *= np.linspace(0.0, 1.0, fade_in, dtype=np.float32)
                 fi = min(SR, len(mu) // 4); mu[:fi] *= np.linspace(0, 1, fi)
 
     y = (vo * 1.45 + fx * 0.92 + mu)[:N]
@@ -220,10 +273,10 @@ def dung(job, out):
         giong, kt = KC_AUDIO.doc_giong(kb['loi'], work)
         log(f'Giọng xong sau {time.time() - t0:.0f}s')
 
-        tl = pg.evaluate('([d,nh])=>{window.tl=GC.build(kb,d,nh);return {T:tl.T,noi:tl.noi,am:tl.am}}',
+        tl = pg.evaluate('([d,nh])=>{window.tl=GC.build(kb,d,nh);return {T:tl.T,noi:tl.noi,am:tl.am,lang:tl.lang}}',
                          [[round(len(x) / SR, 3) for x in giong], [KC_AUDIO.nhip_cau(x) for x in giong]])
-        nhac = job.get('nhac') if job.get('nhac') is not None else (kb['nhac'] or 'tat')
-        vol = float(job.get('nhac_vol', 35))
+        nhac = job.get('nhac') if job.get('nhac') is not None else (kb['nhac'] or 'nhe_nhang')
+        vol = float(job.get('nhac_vol', 28))
         phude = bool(job['phude']) if 'phude' in job else bool(kb['phude'])
         tieng_f = tron_tieng(tl, giong, nhac, vol, work)
 
