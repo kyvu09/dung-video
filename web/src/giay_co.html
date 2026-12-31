@@ -260,6 +260,7 @@
           </div>
         </div>
 
+        <div id="renderHint"></div>
         <p style="margin:14px 0 0"><button class="btn" id="goBtn" style="width:100%" onclick="startRender()">Dựng phim</button></p>
         <div id="jobBox"></div>
       </div>
@@ -597,6 +598,18 @@ function renderImgPanel() {
   const readyDrafts = [...DRAFTS.entries()].filter(([, d]) => d && d.mattedUrl && !d.busy);
   $('aiAllBtn').classList.toggle('hide', !miss.length);
   $('saveAllBtn').classList.toggle('hide', !readyDrafts.length);
+  const scriptIds = Object.keys(anhMap);
+  const scriptMiss = scriptIds.filter(id => !SAVED_FILES.has(id) && !(DRAFTS.get(id) && DRAFTS.get(id).mattedUrl));
+  const scriptUnsaved = scriptIds.filter(id => DRAFTS.get(id) && DRAFTS.get(id).mattedUrl);
+  if ($('renderHint')) {
+    if (scriptMiss.length) {
+      $('renderHint').innerHTML = `<div class="warn" style="margin-top:10px">Còn <b>${scriptMiss.length} hình chưa vẽ</b> (${scriptMiss.slice(0, 4).map(x => '@' + esc(x)).join(', ')}${scriptMiss.length > 4 ? '...' : ''}) — bấm <b>✨ AI vẽ nháp hình thiếu</b> hoặc bấm <b>Dựng phim</b> để tự vẽ & lưu luôn.</div>`;
+    } else if (scriptUnsaved.length) {
+      $('renderHint').innerHTML = `<div class="ok" style="margin-top:10px">Có <b>${scriptUnsaved.length} bản nháp</b> sẵn sàng — bấm <b>Dựng phim</b> hệ thống sẽ tự lưu hết lên kho rồi mới dựng.</div>`;
+    } else {
+      $('renderHint').innerHTML = '';
+    }
+  }
   if (!ids.length) {
     $('imgList').innerHTML = '<p class="muted" style="margin:4px 0">Chưa có hình riêng <code>@...</code> nào trong kịch bản. Bạn có thể bấm <b>🤖 Rà soát khớp hình</b> ở trên, hoặc chọn bất kỳ cảnh nào bên cột 3 rồi bấm <b>✨ AI tìm / vẽ hình khớp câu này</b>.</p>';
     return;
@@ -666,17 +679,24 @@ async function aiDraftOne(id, customDesc) {
 
 async function approveDraft(id) {
   const draft = DRAFTS.get(id);
-  if (!draft || !draft.mattedUrl) return;
+  if (!draft || !draft.mattedUrl) return false;
   draft.busy = true; draft.err = ''; renderImgPanel();
-  try {
-    const r = await api('/api/gc/anh', { method: 'POST', body: JSON.stringify({ id, b64: draft.mattedUrl, ext: draft.ext }) });
-    SAVED_FILES.set(id, r.file);
-    DRAFTS.delete(id);
-    loadImgObj(id, draft.mattedUrl);
-    renderVatTabs(); renderVatGallery();
-  } catch (e) {
-    draft.busy = false; draft.err = 'Lỗi lưu kho: ' + e.message; renderImgPanel();
+  let lastErr = null;
+  for (let attempt = 0; attempt < 2; attempt++) {
+    try {
+      const r = await api('/api/gc/anh', { method: 'POST', body: JSON.stringify({ id, b64: draft.mattedUrl, ext: draft.ext }) });
+      SAVED_FILES.set(id, r.file);
+      DRAFTS.delete(id);
+      loadImgObj(id, draft.mattedUrl);
+      renderVatTabs(); renderVatGallery();
+      return true;
+    } catch (e) {
+      lastErr = e;
+      if (attempt === 0) await new Promise(ok => setTimeout(ok, 900));
+    }
   }
+  draft.busy = false; draft.err = 'Lỗi lưu kho: ' + (lastErr && lastErr.message || 'không rõ'); renderImgPanel();
+  return false;
 }
 
 function discardDraft(id) {
@@ -1083,18 +1103,55 @@ function tick(now) {
   if (PLAYING) requestAnimationFrame(tick);
 }
 
-// ---------------- dựng phim trên GitHub Actions ----------------
+// ---------------- dựng phim trên GitHub Actions (tự động lưu nháp trước khi gửi lệnh dựng) ----------------
 async function startRender() {
   const script = $('kb').value.trim();
   if (script.length < 20) return alert('Dán kịch bản vào Bước 2 trước.');
-  const anhMap = (TL && TL.kb && TL.kb.anh) || {};
-  const unsavedDrafts = Object.keys(anhMap).filter(id => DRAFTS.has(id));
-  if (unsavedDrafts.length && !confirm(`Bạn có ${unsavedDrafts.length} bản nháp chưa lưu vào kho (${unsavedDrafts.map(x => '@' + x).join(', ')}). Máy chủ GitHub cần ảnh đã lưu để dựng phim. Bấm Hủy để lưu nháp trước, hoặc OK để vẫn dựng.`)) return;
-  const miss = Object.keys(anhMap).filter(id => !SAVED_FILES.has(id) && !DRAFTS.has(id));
-  if (miss.length && !confirm(`Còn ${miss.length} hình chưa có trong kho (${miss.map(x => '@' + x).join(', ')}). Bấm Hủy để AI vẽ nháp trước, hoặc OK để vẫn dựng.`)) return;
+  const anhIds = Object.keys((TL && TL.kb && TL.kb.anh) || {});
+  const busyNow = anhIds.filter(id => DRAFTS.get(id) && DRAFTS.get(id).busy);
+  if (busyNow.length) return alert('Đang có hình vẽ/lưu dở (' + busyNow.map(x => '@' + x).join(', ') + '). Chờ xong vài giây rồi bấm Dựng phim nhé.');
+
+  // Nếu còn hình chưa vẽ chút nào -> hỏi để tự vẽ & lưu luôn, tuyệt đối không để lỡ dựng video trống hình
+  const miss = anhIds.filter(id => !SAVED_FILES.has(id) && !(DRAFTS.get(id) && DRAFTS.get(id).mattedUrl));
+  if (miss.length) {
+    if (!confirm(`Còn ${miss.length} hình chưa vẽ (${miss.map(x => '@' + x).join(', ')}).\n\nBấm OK để AI tự vẽ & lưu vào kho rồi dựng phim luôn.\nBấm Hủy để bạn tự kiểm tra lại ở Bước 2.`)) return;
+  }
+
   $('goBtn').disabled = true;
-  $('jobBox').innerHTML = '<div class="ok"><span class="spin"></span>Đang gửi lệnh dựng lên máy chủ...</div>';
+  let savedAny = false;
   try {
+    for (let i = 0; i < miss.length; i++) {
+      $('jobBox').innerHTML = `<div class="ok"><span class="spin"></span>Đang tự vẽ hình thiếu ${i + 1}/${miss.length} (<b>@${esc(miss[i])}</b>)...</div>`;
+      await aiDraftOne(miss[i]);
+      const st = DRAFTS.get(miss[i]);
+      if (!st || !st.mattedUrl) {
+        $('jobBox').innerHTML = `<div class="warn">Chưa vẽ được <b>@${esc(miss[i])}</b> (${esc(st && st.err || 'lỗi tạm thời')}) — đã dừng gửi lệnh dựng để video không bị thiếu hình. Hãy thử lại ở Bước 2.</div>`;
+        $('goBtn').disabled = false;
+        return;
+      }
+    }
+
+    const unsavedReady = anhIds.filter(id => DRAFTS.get(id) && DRAFTS.get(id).mattedUrl);
+    for (let i = 0; i < unsavedReady.length; i++) {
+      const id = unsavedReady[i];
+      $('jobBox').innerHTML = `<div class="ok"><span class="spin"></span>Đang tự lưu bản nháp lên kho ${i + 1}/${unsavedReady.length} (<b>@${esc(id)}</b>) trước khi dựng...</div>`;
+      const ok = await approveDraft(id);
+      if (!ok) {
+        const st = DRAFTS.get(id);
+        $('jobBox').innerHTML = `<div class="warn">Không lưu được <b>@${esc(id)}</b> lên kho (${esc(st && st.err || 'lỗi mạng')}) — đã dừng gửi lệnh dựng để video không bị thiếu hình. Hãy bấm <b>Dựng phim</b> thử lại.</div>`;
+        $('goBtn').disabled = false;
+        return;
+      }
+      savedAny = true;
+    }
+
+    if (savedAny) {
+      $('jobBox').innerHTML = '<div class="ok"><span class="spin"></span>Đã lưu đủ toàn bộ hình lên kho! Đang gửi lệnh dựng lên máy chủ...</div>';
+      await new Promise(ok => setTimeout(ok, 1200));
+    } else {
+      $('jobBox').innerHTML = '<div class="ok"><span class="spin"></span>Đang gửi lệnh dựng lên máy chủ...</div>';
+    }
+
     const r = await api('/api/gc/tao', {
       method: 'POST',
       body: JSON.stringify({ script, khung: $('khung').value, giong: $('giong').value, nhac: $('nhac').value, phude: $('phude').checked })
