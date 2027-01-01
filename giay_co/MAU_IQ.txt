@@ -1,45 +1,45 @@
-TÊN: 5 Thói Quen Nâng Cấp Tư Duy Mỗi Ngày
+TÊN: Học Như Kẻ Ngốc, Ước Mơ Như Thiên Tài
 KHUNG: ngang
 GIỌNG: Hải Đăng
 NHẠC: nhe_nhang
 PHỤ ĐỀ: tat
 
 --- CẢNH: tiêu đề
-LỜI: Tư duy sắc bén không phải món quà bẩm sinh, mà là kết quả của những thói quen nhỏ.
-HIỆN: *5 Thói Quen* Nâng Cấp Tư Duy
+LỜI: Người học nhanh nhất chưa chắc là người thông minh nhất, mà là người dám bắt đầu như một kẻ ngốc.
+HIỆN: Học Như *Kẻ Ngốc* | Ước Mơ Như ==Thiên Tài==
+
+--- CẢNH: tỉ lệ
+LỜI: Hơn tám mươi lăm phần trăm người lớn ngừng học kỹ năng mới chỉ vì sợ người khác thấy mình vụng về.
+HIỆN: 85% | Ngừng học chỉ vì ==sợ mất mặt== | *Cái tôi* là rào cản lớn nhất
+
+--- CẢNH: gạch sửa
+LỜI: Chúng ta hay tin rằng người giỏi thì không được hỏi những câu ngô nghê. Sự thật thì hoàn toàn ngược lại.
+HIỆN: Giỏi là phải biết tuốt mọi thứ | *Dám hỏi ngốc* mới tiến bộ ==thần tốc== | kinh_lup
+
+--- CẢNH: lồng chữ
+LỜI: Đừng ngồi ôm chiếc mặt nạ hoàn hảo chờ thời điểm lý tưởng, hãy cầm la bàn và bước ngay từ hôm nay.
+HIỆN: ĐỪNG [mat_na] *SỢ SAI* | HÃY [la_ban] ==BƯỚC ĐI==
+
+--- CẢNH: đường cong
+LỜI: Mọi kỹ năng đều phải đi qua thung lũng nản lòng kéo dài trước khi chạm tới điểm bứt phá ngoạn mục.
+HIỆN: thung_lung | Thời gian luyện tập -> Năng lực thật | Thung lũng *nản lòng* -> Điểm *bứt phá*
+
+--- CẢNH: cân nghiêng
+LỜI: Khi đặt lên bàn cân, một giờ thực hành rồi sửa sai nặng giá trị hơn mười giờ chỉ đọc lý thuyết cho yên tâm.
+HIỆN: sach : Chỉ đọc lý thuyết | giay_chay : *Hành động* & sửa sai
+
+--- CẢNH: tầng ẩn
+LỜI: Những gì mọi người nhìn thấy chỉ là mười phần trăm vinh quang trên bề mặt, còn chín mươi phần trăm nằm sâu bên dưới.
+HIỆN: chiec_cup : Vinh quang *10%* | Đọc lại từ trang đầu ; Chấp nhận làm sai hàng trăm lần ; ==Bền bỉ== sửa từng lỗi nhỏ
+
+--- CẢNH: hành trình
+LỜI: Con đường trưởng thành luôn đi qua ba chặng rõ ràng: gieo hạt tò mò, dám sai để sửa và giữ tầm nhìn lớn.
+HIỆN: cay_non : Gieo *tò mò* | but_so : Ghi chép & sửa | kinh_vien_vong : Giữ *tầm nhìn* lớn
+
+--- CẢNH: truyện tranh
+LỜI: Hãy nhớ ba nguyên tắc bỏ túi này: hạ cái tôi xuống, thử nghiệm nhanh và nuôi dưỡng một ước mơ đủ lớn.
+HIỆN: mat_na : Hạ *cái tôi* | dong_ho : Thử *thật nhanh* | ten_lua : Mơ ==thật lớn==
 
 --- CẢNH: đơn
-LỜI: Chỉ cần cải thiện đều đặn một phần trăm mỗi ngày, sau một năm năng lực của bạn sẽ bứt phá hoàn toàn.
-HIỆN: 1% | ==Tiến bộ== *mở rộng* mỗi ngày
-
---- CẢNH: đảo cực
-LỜI: Nhưng sự thật phũ phàng là phần lớn mọi người bỏ cuộc chỉ sau tuần đầu tiên.
-HIỆN: Một là *ảo tưởng* | Hai là *áp lực* | Ba là ==bỏ cuộc sớm==
-
---- CẢNH: so sánh
-LỜI: Khác biệt nằm ở cách dùng thời gian: thay vì lướt điện thoại vô định, hãy đặt lịch cho một việc quan trọng nhất.
-HIỆN: sai=dien_thoai : Lướt mạng vô định | dung=lich : *Chủ động* đặt lịch
-
---- CẢNH: đơn
-LỜI: Hãy giữ chặt chiếc la bàn mục tiêu trước khi tăng tốc.
-HIỆN: la_ban | Chọn *một* hướng rồi đi ==đến cùng==
-
---- CẢNH: đơn
-LỜI: Khi không còn xao nhãng, la bàn đó sẽ dẫn bạn thoát khỏi cảm giác rơi tự do giữa hàng trăm lựa chọn.
-HIỆN: la_ban | Đừng để tâm trí *rơi* vào ==vòng xoáy==
-
---- CẢNH: quy trình
-LỜI: Quy trình học hiệu quả luôn đi qua ba bước: đọc sách chọn lọc, ghi chép cốt lõi, rồi biến nó thành ý tưởng mới.
-HIỆN: sach -> but_so -> bong_den
-
---- CẢNH: tỏa tròn
-LỜI: Một bộ não khỏe mạnh cần được nuôi dưỡng đều từ sách vở, ý tưởng mới, kỷ luật thời gian và năng lượng bền bỉ.
-HIỆN: nao : sach, bong_den, dong_ho, pin
-
---- CẢNH: danh sách
-LỜI: Bắt đầu ngay tối nay với ba bước nhỏ: ngủ đủ giấc, tắt thông báo gây nhiễu và viết ba việc quan trọng nhất cho ngày mai.
-HIỆN: but_so : Ngủ đủ giấc để nạp *năng lượng* | Tắt thông báo ==gây nhiễu== | Viết *3 việc* quan trọng nhất
-
---- CẢNH: đơn
-LỜI: Thành công bền vững không đến từ sự bùng nổ một ngày, mà từ những bậc thang vững chắc bạn bước lên hàng ngày.
+LỜI: Không ai sinh ra đã là thiên tài, nhưng ai cũng có thể leo từng bậc thang vững chắc để chạm tới đỉnh cao.
 HIỆN: bac_thang + tang_truong

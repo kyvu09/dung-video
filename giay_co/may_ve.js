@@ -7,19 +7,11 @@ const CARD = '#FFFFFF';
 const CARD_LINE = '#E4DDD0';
 const INK = '#24303C';
 const MUTED = '#64748B';
-const RED = '#E6544F';       // san hô (từ khóa *...*, dấu X, cột Sai)
-const TEAL = '#2E9B88';      // ngọc lam (tích đúng, tăng trưởng, cột Đúng)
-const GOLD = '#E8B339';      // vàng nắng (dùng làm nền highlight, KHÔNG dùng chữ nhỏ)
+const RED = '#E6544F';       // san hô (từ khóa *...*, dấu X, gạch sửa)
+const TEAL = '#2E9B88';      // ngọc lam (tích đúng, tăng trưởng, mặt nước)
+const GOLD = '#E8B339';      // vàng nắng (highlight, băng dính washi, điểm nhấn)
 const HL_WASH = 'rgba(248, 212, 92, 0.46)';
 const BLUE = '#4C72C4';      // xanh dương phụ trợ
-// Bảng màu Đảo cực (nền bảng than chì ấm có vân giấy mờ, chỉ bật khi kịch bản ghi rõ "--- CẢNH: đảo cực")
-const DARK_BG = '#1A2029';
-const DARK_INK = '#FBF8F0';
-const DARK_MUTED = '#94A3B8';
-const DARK_RED = '#FF6B66';
-const DARK_TEAL = '#3FD0B5';
-const DARK_GOLD = '#F6C64E';
-const DARK_HL = 'rgba(246, 198, 78, 0.30)';
 const F_BOLD = '"GC Chu", Montserrat, "Segoe UI", system-ui, sans-serif';
 const F_HAND = '"GC Tay", "Patrick Hand", cursive, sans-serif';
 
@@ -35,7 +27,7 @@ const ezOutBounceLight = x => {
   const u = (x - 0.72) / 0.28;
   return 1 - Math.sin(u * Math.PI) * 0.14;
 };
-const isDarkScene = c => !!(c && c.kieu === 'dao_cuc');
+const isFullSceneId = id => /^(tranh|canh|boi_canh)_/i.test(String(id || ''));
 const khongDau = s => String(s || '').normalize('NFD').replace(/[\u0300-\u036f]/g, '').replace(/đ/g, 'd').replace(/Đ/g, 'D').toLowerCase();
 const srng = seed => { let a = (seed >>> 0) || 1; return () => { a |= 0; a = a + 0x6D2B79F5 | 0; let t = Math.imul(a ^ a >>> 15, 1 | a); t = t + Math.imul(t ^ t >>> 7, 61 | t) ^ t; return ((t ^ t >>> 14) >>> 0) / 4294967296; }; };
 
@@ -145,11 +137,10 @@ const UNSUPPORTED_LEGACY = new Set([
   'quyet_tam', 'giang_bang', 'nhun_vai', 'om_so', 'thac_mac', 'dna', 'video',
 ]);
 
-// ---------------- nền giấy mỹ thuật & bảng than chì đảo cực (dư lề 90px cho Parallax 3 lớp) ----------------
+// ---------------- nền giấy mỹ thuật sáng ấm (100% tông sáng thủ công, dư lề 90px cho Parallax 3 lớp) ----------------
 const BG_CACHE = new Map();
 const BG_BLEED = 90;
 let PAPER_TILE = null;
-let DARK_TILE = null;
 function getPaperTile() {
   if (PAPER_TILE) return PAPER_TILE;
   const sz = 256, tc = document.createElement('canvas'); tc.width = sz; tc.height = sz;
@@ -184,75 +175,37 @@ function getPaperTile() {
   return tc;
 }
 
-function getDarkPaperTile() {
-  if (DARK_TILE) return DARK_TILE;
-  const sz = 256, tc = document.createElement('canvas'); tc.width = sz; tc.height = sz;
-  const tg = tc.getContext('2d'), id = tg.createImageData(sz, sz), d = id.data;
-  const R = srng(4409);
-  const coarse = new Float32Array(64 * 64);
-  for (let i = 0; i < coarse.length; i++) coarse[i] = (R() - 0.5) * 10;
-  for (let y = 0; y < sz; y++) {
-    for (let x = 0; x < sz; x++) {
-      const cx = (x >> 2) & 63, cy = (y >> 2) & 63;
-      const v = coarse[cy * 64 + cx] * 0.55 + (R() - 0.5) * 9 + Math.sin(x * 0.24 + y * 0.07) * 1.2;
-      const o = (y * sz + x) << 2;
-      d[o] = cl(26 + v, 14, 48);
-      d[o + 1] = cl(32 + v, 18, 56);
-      d[o + 2] = cl(41 + v * 1.05, 24, 68);
-      d[o + 3] = 255;
-    }
-  }
-  tg.putImageData(id, 0, 0);
-  for (let i = 0; i < 55; i++) {
-    const x = R() * sz, y = R() * sz, len = 6 + R() * 16, ang = R() * Math.PI * 2;
-    tg.strokeStyle = `rgba(251,248,240,${0.025 + R() * 0.03})`; tg.lineWidth = 0.7;
-    tg.beginPath(); tg.moveTo(x, y); tg.lineTo(x + Math.cos(ang) * len, y + Math.sin(ang) * len); tg.stroke();
-  }
-  DARK_TILE = tc;
-  return tc;
-}
-
-function getPaper(W, H, dark = false) {
+function getPaper(W, H) {
   const bw = W + BG_BLEED * 2, bh = H + BG_BLEED * 2;
-  const key = (dark ? 'D' : 'L') + bw + 'x' + bh;
+  const key = 'L' + bw + 'x' + bh;
   if (BG_CACHE.has(key)) return BG_CACHE.get(key);
   const c = document.createElement('canvas'); c.width = bw; c.height = bh;
   const g = c.getContext('2d');
-  const pat = g.createPattern(dark ? getDarkPaperTile() : getPaperTile(), 'repeat');
-  g.fillStyle = pat || (dark ? DARK_BG : PAPER);
+  const pat = g.createPattern(getPaperTile(), 'repeat');
+  g.fillStyle = pat || PAPER;
   g.fillRect(0, 0, bw, bh);
-  if (!dark) {
-    const w1 = g.createRadialGradient(bw * 0.14, bh * 0.16, 10, bw * 0.14, bh * 0.16, Math.max(bw, bh) * 0.50);
-    w1.addColorStop(0, 'rgba(232, 179, 57, 0.068)'); w1.addColorStop(1, 'rgba(232, 179, 57, 0)');
-    g.fillStyle = w1; g.fillRect(0, 0, bw, bh);
-    const w2 = g.createRadialGradient(bw * 0.86, bh * 0.84, 10, bw * 0.86, bh * 0.84, Math.max(bw, bh) * 0.52);
-    w2.addColorStop(0, 'rgba(46, 155, 136, 0.058)'); w2.addColorStop(1, 'rgba(46, 155, 136, 0)');
-    g.fillStyle = w2; g.fillRect(0, 0, bw, bh);
-    const edge = g.createRadialGradient(bw * 0.5, bh * 0.48, Math.min(bw, bh) * 0.28, bw * 0.5, bh * 0.5, Math.hypot(bw, bh) * 0.60);
-    edge.addColorStop(0, 'rgba(255, 253, 248, 0.18)');
-    edge.addColorStop(0.7, 'rgba(244, 236, 220, 0)');
-    edge.addColorStop(1, 'rgba(186, 166, 136, 0.15)');
-    g.fillStyle = edge; g.fillRect(0, 0, bw, bh);
-  } else {
-    const spot = g.createRadialGradient(bw * 0.50, bh * 0.46, 20, bw * 0.50, bh * 0.48, Math.max(bw, bh) * 0.54);
-    spot.addColorStop(0, 'rgba(255, 107, 102, 0.10)');
-    spot.addColorStop(0.55, 'rgba(30, 41, 59, 0.04)');
-    spot.addColorStop(1, 'rgba(7, 10, 15, 0.42)');
-    g.fillStyle = spot; g.fillRect(0, 0, bw, bh);
-  }
+  const w1 = g.createRadialGradient(bw * 0.14, bh * 0.16, 10, bw * 0.14, bh * 0.16, Math.max(bw, bh) * 0.50);
+  w1.addColorStop(0, 'rgba(232, 179, 57, 0.072)'); w1.addColorStop(1, 'rgba(232, 179, 57, 0)');
+  g.fillStyle = w1; g.fillRect(0, 0, bw, bh);
+  const w2 = g.createRadialGradient(bw * 0.86, bh * 0.84, 10, bw * 0.86, bh * 0.84, Math.max(bw, bh) * 0.52);
+  w2.addColorStop(0, 'rgba(46, 155, 136, 0.062)'); w2.addColorStop(1, 'rgba(46, 155, 136, 0)');
+  g.fillStyle = w2; g.fillRect(0, 0, bw, bh);
+  const edge = g.createRadialGradient(bw * 0.5, bh * 0.48, Math.min(bw, bh) * 0.28, bw * 0.5, bh * 0.5, Math.hypot(bw, bh) * 0.60);
+  edge.addColorStop(0, 'rgba(255, 253, 248, 0.18)');
+  edge.addColorStop(0.7, 'rgba(244, 236, 220, 0)');
+  edge.addColorStop(1, 'rgba(186, 166, 136, 0.15)');
+  g.fillStyle = edge; g.fillRect(0, 0, bw, bh);
   BG_CACHE.set(key, c);
   return c;
 }
 
 // ---------------- Lớp 1 (Hậu cảnh mờ) & Lớp 3 (Tiền cảnh Parallax + Nhãn biên dọc) ----------------
 const BACKDROP_WORD_CACHE = new Map();
-function getBackdropWordCanvas(label, isDark) {
+function getBackdropWordCanvas(label) {
   const txt = String(label || '').trim().toUpperCase().slice(0, 16);
   if (!txt) return null;
-  const key = (isDark ? 'D|' : 'L|') + txt;
-  if (BACKDROP_WORD_CACHE.has(key)) return BACKDROP_WORD_CACHE.get(key);
+  if (BACKDROP_WORD_CACHE.has(txt)) return BACKDROP_WORD_CACHE.get(txt);
   if (BACKDROP_WORD_CACHE.size > 40) BACKDROP_WORD_CACHE.clear();
-  // vẽ lên canvas nhỏ hơn + làm mềm rộng hơn -> hiệu ứng depth-of-field dịu mắt, không bao giờ tranh chữ chính
   const cw = 320, ch = 112;
   const oc = document.createElement('canvas'); oc.width = cw; oc.height = ch;
   const og = oc.getContext('2d');
@@ -262,10 +215,10 @@ function getBackdropWordCanvas(label, isDark) {
   if (mw > cw - 36) sz = Math.max(26, Math.floor(sz * (cw - 36) / mw));
   og.font = `900 ${sz}px ${F_BOLD}`;
   og.textAlign = 'center'; og.textBaseline = 'middle';
-  og.fillStyle = isDark ? 'rgba(251, 248, 240, 0.16)' : 'rgba(36, 48, 60, 0.15)';
+  og.fillStyle = 'rgba(36, 48, 60, 0.15)';
   const offsets = [[0, 0], [-3.5, -2], [3.5, -2], [-3.5, 2], [3.5, 2], [0, -3.5], [0, 3.5], [-5, 0], [5, 0]];
   for (const [ox, oy] of offsets) og.fillText(txt, cw / 2 + ox, ch / 2 + oy);
-  BACKDROP_WORD_CACHE.set(key, oc);
+  BACKDROP_WORD_CACHE.set(txt, oc);
   return oc;
 }
 
@@ -279,15 +232,14 @@ function extractSceneKeyword(c) {
   return String((c.idx || 0) + 1).padStart(2, '0');
 }
 
-function drawBackdropLayer(g, c, W, H, isDark, camDx, camDy, sceneU) {
-  // 1a) Giấy mỹ thuật trượt chậm 0.35× camera (tách biệt mặt phẳng hậu cảnh)
+function drawBackdropLayer(g, c, W, H, camDx, camDy, sceneU) {
   const px = cl(camDx * 0.35, -BG_BLEED + 6, BG_BLEED - 6);
   const py = cl(camDy * 0.35, -BG_BLEED + 6, BG_BLEED - 6);
-  g.drawImage(getPaper(W, H, isDark), -BG_BLEED + px, -BG_BLEED + py);
-
-  // 1b) Chữ watermark siêu lớn mờ hậu cảnh chạy chậm ngược chiều Parallax
+  g.drawImage(getPaper(W, H), -BG_BLEED + px, -BG_BLEED + py);
+  // bỏ watermark ở cảnh tranh toàn khung để bức vẽ trọn vẹn đẹp mắt
+  if (c && c.kieu === 'tranh') return;
   const kw = extractSceneKeyword(c);
-  const wc = getBackdropWordCanvas(kw, isDark);
+  const wc = getBackdropWordCanvas(kw);
   if (wc) {
     const doc = H > W;
     const si = (c && c.idx) || 0;
@@ -299,71 +251,250 @@ function drawBackdropLayer(g, c, W, H, isDark, camDx, camDy, sceneU) {
     g.save();
     g.imageSmoothingEnabled = true;
     g.imageSmoothingQuality = 'high';
-    g.globalAlpha *= isDark ? 0.12 : 0.095;
+    g.globalAlpha *= 0.085;
     g.drawImage(wc, W * 0.5 - bw / 2 + driftX, H * 0.5 - bh / 2 + driftY, bw, bh);
     g.restore();
   }
 }
 
-function drawForegroundLayer(g, c, t, W, H, isDark, camDx, camDy) {
+function drawForegroundLayer(g, c, t, W, H, camDx, camDy) {
   const doc = H > W;
   const si = (c && c.idx) || 0;
-  // 3a) Hạt bụi giấy & chấm mực tiền cảnh trôi nhanh 1.38× camera tạo chiều sâu 3D tinh tế
   const R = srng(3101 + si * 97);
   g.save();
-  for (let i = 0; i < 10; i++) {
-    // chỉ đặt ở vùng rìa để không bao giờ che chữ trung tâm
+  for (let i = 0; i < 9; i++) {
     const edgeBand = i % 4;
     let x = R() * W, y = R() * H;
-    if (edgeBand === 0) y = H * (0.04 + R() * 0.12);
-    else if (edgeBand === 1) y = H * (0.84 + R() * 0.12);
-    else if (edgeBand === 2) x = W * (0.03 + R() * 0.10);
-    else x = W * (0.87 + R() * 0.10);
+    if (edgeBand === 0) y = H * (0.04 + R() * 0.11);
+    else if (edgeBand === 1) y = H * (0.85 + R() * 0.11);
+    else if (edgeBand === 2) x = W * (0.03 + R() * 0.09);
+    else x = W * (0.88 + R() * 0.09);
     const fx = x + camDx * 1.38 + Math.sin(t * 0.7 + i * 1.7) * 5;
     const fy = y + camDy * 1.38 + Math.cos(t * 0.6 + i * 2.1) * 4;
-    const r = 2.0 + R() * 3.2;
-    g.fillStyle = isDark
-      ? (i % 3 === 0 ? 'rgba(255, 107, 102, 0.22)' : 'rgba(251, 248, 240, 0.14)')
-      : (i % 3 === 0 ? 'rgba(232, 179, 57, 0.26)' : 'rgba(36, 48, 60, 0.11)');
+    const r = 1.8 + R() * 3.0;
+    g.fillStyle = i % 3 === 0 ? 'rgba(232, 179, 57, 0.25)' : 'rgba(36, 48, 60, 0.10)';
     g.beginPath(); g.arc(fx, fy, r, 0, Math.PI * 2); g.fill();
   }
-
-  // 3b) Nhãn biên xoay dọc 90° kiểu tạp chí (chỉ dùng cho số cảnh/từ khóa ngắn, KHÔNG dùng đọc nội dung chính)
   const kw = extractSceneKeyword(c);
   const numStr = String(si + 1).padStart(2, '0');
-  const tagTxt = isDark ? `${numStr}  ·  ĐẢO CỰC` : (kw && kw !== numStr ? `${numStr}  ·  ${kw.toUpperCase()}` : `${numStr}  ·  GHI CHÚ`);
+  const tagTxt = kw && kw !== numStr ? `${numStr}  ·  ${kw.toUpperCase()}` : `${numStr}  ·  SỔ TAY`;
   const onRight = si % 2 === 1;
-  const mx = (onRight ? W - (doc ? 34 : 44) : (doc ? 34 : 44)) + camDx * 0.55;
+  const mx = (onRight ? W - (doc ? 32 : 42) : (doc ? 32 : 42)) + camDx * 0.55;
   const my = H * 0.50 + camDy * 0.45;
   g.translate(mx, my);
   g.rotate(-Math.PI / 2);
-  g.font = `700 ${doc ? 16 : 17}px ${F_BOLD}`;
-  g.fillStyle = isDark ? 'rgba(251, 248, 240, 0.34)' : 'rgba(36, 48, 60, 0.28)';
+  g.font = `700 ${doc ? 15 : 16}px ${F_BOLD}`;
+  g.fillStyle = 'rgba(36, 48, 60, 0.27)';
   g.textAlign = 'center'; g.textBaseline = 'middle';
   g.fillText(tagTxt, 0, 0);
   const tw = g.measureText(tagTxt).width;
-  g.strokeStyle = isDark ? 'rgba(255, 107, 102, 0.48)' : 'rgba(230, 84, 79, 0.36)';
-  g.lineWidth = 2.2; g.lineCap = 'round';
-  g.beginPath(); g.moveTo(-tw / 2 - 36, 0); g.lineTo(-tw / 2 - 12, 0); g.stroke();
-  g.beginPath(); g.moveTo(tw / 2 + 12, 0); g.lineTo(tw / 2 + 36, 0); g.stroke();
+  g.strokeStyle = 'rgba(230, 84, 79, 0.36)';
+  g.lineWidth = 2.0; g.lineCap = 'round';
+  g.beginPath(); g.moveTo(-tw / 2 - 34, 0); g.lineTo(-tw / 2 - 12, 0); g.stroke();
+  g.beginPath(); g.moveTo(tw / 2 + 12, 0); g.lineTo(tw / 2 + 34, 0); g.stroke();
   g.restore();
 }
 
-// miếng giấy kem cắt tay dán phía sau đồ vật khi xuất hiện trên nền tối (đảo cực) để viền mực nổi bật
-function drawStickerBacking(g, cx, cy, dw, dh) {
-  const rx = dw * 0.53 + 14, ry = dh * 0.52 + 14, N = 32;
+// ---------------- BỘ CÔNG CỤ SÁNG TẠO MỚI: Tranh toàn cảnh hòa giấy, Washi tape, Gạch sửa tay, Đồ thị, Vòng tỉ lệ, Chữ lồng hình ----------------
+const SCENE_ART_CACHE = new WeakMap();
+function prepSceneArt(img) {
+  if (SCENE_ART_CACHE.has(img)) return SCENE_ART_CACHE.get(img);
+  const iw = img.naturalWidth || img.width || 1, ih = img.naturalHeight || img.height || 1;
+  const maxD = 1600, s = Math.min(1, maxD / Math.max(iw, ih));
+  const w = Math.max(1, Math.round(iw * s)), h = Math.max(1, Math.round(ih * s));
+  const c = document.createElement('canvas'); c.width = w; c.height = h;
+  const g = c.getContext('2d');
+  g.drawImage(img, 0, 0, w, h);
+  // làm mềm mép tranh theo hiệu ứng màu nước (feather edges) để bức tranh hòa tan tự nhiên vào nền giấy kem #FBF8F0
   g.save();
-  g.shadowColor = 'rgba(0, 0, 0, 0.36)'; g.shadowBlur = 24; g.shadowOffsetY = 8;
-  g.fillStyle = PAPER;
+  g.globalCompositeOperation = 'destination-in';
+  const gH = g.createLinearGradient(0, 0, w, 0);
+  gH.addColorStop(0, 'rgba(0,0,0,0)'); gH.addColorStop(0.06, 'rgba(0,0,0,1)');
+  gH.addColorStop(0.94, 'rgba(0,0,0,1)'); gH.addColorStop(1, 'rgba(0,0,0,0)');
+  g.fillStyle = gH; g.fillRect(0, 0, w, h);
+  const gV = g.createLinearGradient(0, 0, 0, h);
+  gV.addColorStop(0, 'rgba(0,0,0,0)'); gV.addColorStop(0.07, 'rgba(0,0,0,1)');
+  gV.addColorStop(0.93, 'rgba(0,0,0,1)'); gV.addColorStop(1, 'rgba(0,0,0,0)');
+  g.fillStyle = gV; g.fillRect(0, 0, w, h);
+  g.restore();
+  SCENE_ART_CACHE.set(img, c);
+  return c;
+}
+
+function drawFullSceneArt(g, im, cx, cy, boxW, boxH, prog, sceneU, dir = 1) {
+  if (!im || !(im.naturalWidth || im.width)) return;
+  const pc = prepSceneArt(im);
+  const k = Math.max(boxW / pc.width, boxH / pc.height);
+  const dw = pc.width * k, dh = pc.height * k;
+  const u = ezOutExpo(cl(prog));
+  const panX = dir * (sceneU - 0.5) * 28;
+  const panY = (0.5 - sceneU) * 14;
+  const z = 1.0 + 0.055 * sceneU;
+  g.save();
+  g.globalAlpha *= cl(u * 1.4);
+  g.translate(cx + panX, cy + panY);
+  g.scale(z, z);
+  g.drawImage(pc, -dw / 2, -dh / 2, dw, dh);
+  g.restore();
+}
+
+// băng dính giấy washi dán góc mảnh ghi chú (cảnh truyện tranh / cắt dán sổ tay)
+function drawWashiTape(g, cx, cy, w, h, ang, col = 'rgba(232, 179, 57, 0.62)') {
+  g.save();
+  g.translate(cx, cy);
+  g.rotate(ang);
+  g.fillStyle = col;
   g.beginPath();
-  for (let i = 0; i <= N; i++) {
-    const a = (i / N) * Math.PI * 2;
-    const wob = 1 + Math.sin(a * 5 + 0.6) * 0.026 + Math.cos(a * 3 - 0.4) * 0.020;
-    const x = cx + Math.cos(a) * rx * wob + jn(0.8);
-    const y = cy + Math.sin(a) * ry * wob + jn(0.8);
+  g.moveTo(-w / 2 + 3, -h / 2);
+  g.lineTo(w / 2 - 2, -h / 2 + 1);
+  g.lineTo(w / 2, -h / 4); g.lineTo(w / 2 - 4, 0); g.lineTo(w / 2, h / 4);
+  g.lineTo(w / 2 - 2, h / 2);
+  g.lineTo(-w / 2 + 2, h / 2 - 1);
+  g.lineTo(-w / 2, h / 4); g.lineTo(-w / 2 + 4, 0); g.lineTo(-w / 2, -h / 4);
+  g.closePath();
+  g.fill();
+  g.strokeStyle = 'rgba(255,255,255,0.35)'; g.lineWidth = 1.2;
+  g.beginPath(); g.moveTo(-w / 2 + 8, -h / 2 + 4); g.lineTo(w / 2 - 8, -h / 2 + 4); g.stroke();
+  g.restore();
+}
+
+// nét gạch xoẹt bút đỏ 2 đường dứt khoát (cảnh gạch sửa định kiến)
+function drawHandStrike(g, x1, y1, x2, y2, prog, col = RED, lw = 9) {
+  const p = cl(prog); if (p <= 0.01) return;
+  g.save(); g.strokeStyle = col; g.lineWidth = lw; g.lineCap = 'round';
+  const p1 = ezOutExpo(cl(p / 0.58));
+  const ex1 = x1 + (x2 - x1) * p1, ey1 = y1 + (y2 - y1) * p1;
+  g.beginPath();
+  g.moveTo(x1 + jn(1.4), y1 + jn(1.4));
+  g.quadraticCurveTo((x1 + ex1) / 2, (y1 + ey1) / 2 - 12 * p1 + jn(2.0), ex1 + jn(1.4), ey1 + jn(1.4));
+  g.stroke();
+  if (p > 0.42) {
+    const p2 = ezOutExpo(cl((p - 0.42) / 0.58));
+    const sx2 = x1 + (x2 - x1) * 0.08, sy2 = y1 + 14;
+    const ex2 = sx2 + (x2 - sx2) * 0.92 * p2, ey2 = sy2 + (y2 - y1 - 24) * p2;
+    g.lineWidth = lw * 0.72; g.globalAlpha *= 0.82;
+    g.beginPath();
+    g.moveTo(sx2 + jn(1.2), sy2 + jn(1.2));
+    g.quadraticCurveTo((sx2 + ex2) / 2, (sy2 + ey2) / 2 + 10 * p2, ex2 + jn(1.2), ey2 + jn(1.2));
+    g.stroke();
+  }
+  g.restore();
+}
+
+// vẽ dòng chữ khổng lồ LỒNG HÌNH TRỰC TIẾP (VD: "ĐỪNG [dong_ho] *CHỜ ĐỢI*")
+function drawInlineGraphicLine(g, rawLine, cx, cy, baseSize, maxW, prog, t, imgs) {
+  // tách thành các phần tử: đồ vật ([id] hoặc @id) xen lẫn từ văn bản
+  const parts = [];
+  const rx = /\[([a-z0-9_@]+)\]|@([a-z0-9_]+)/gi;
+  let last = 0, m;
+  const pushText = txt => {
+    for (const w of buildRichWords(txt, false)) parts.push({ kind: 'word', ...w });
+  };
+  while ((m = rx.exec(rawLine))) {
+    if (m.index > last) pushText(rawLine.slice(last, m.index));
+    const id = (m[1] || m[2] || '').replace(/^@/, '').toLowerCase();
+    parts.push({ kind: 'icon', id, tk: { loai: 'anh', id, mode: 'auto' }, sp: true });
+    last = rx.lastIndex;
+  }
+  if (last < rawLine.length) pushText(rawLine.slice(last));
+  if (!parts.length) return { width: 0, height: 0 };
+
+  let fitted = baseSize, lines = [];
+  for (let pass = 0; pass < 8; pass++) {
+    lines = [];
+    let cur = [], curW = 0;
+    const iconBox = fitted * 1.92;
+    for (let i = 0; i < parts.length; i++) {
+      const p = parts[i];
+      let ww = iconBox, sw = fitted * 0.34, sz = fitted, wt = 850;
+      if (p.kind === 'word') {
+        sz = p.red ? Math.round(fitted * 1.24) : fitted;
+        wt = p.red ? 900 : 800;
+        g.font = `${wt} ${sz}px ${F_BOLD}`;
+        ww = g.measureText(p.text).width;
+        sw = p.sp || (parts[i + 1] && parts[i + 1].kind === 'icon') ? g.measureText(' ').width * 1.18 : 0;
+      }
+      const item = { ...p, ww, sw, sz, wt, idx: i, iconBox };
+      if (cur.length && curW + ww > maxW) { lines.push(cur); cur = [item]; curW = ww + sw; }
+      else { cur.push(item); curW += ww + sw; }
+    }
+    if (cur.length) lines.push(cur);
+    const totalW = lines.reduce((mx, ln) => Math.max(mx, ln.reduce((s, x, k) => s + x.ww + (k < ln.length - 1 ? x.sw : 0), 0)), 0);
+    if (totalW <= maxW * 1.02 && lines.length <= 3 || fitted <= 34) break;
+    fitted = Math.max(34, Math.floor(fitted * 0.88));
+  }
+
+  const lh = fitted * 1.56;
+  const totalH = lines.length * lh;
+  const totalItems = Math.max(1, parts.length);
+  let yCur = cy - totalH / 2;
+
+  lines.forEach(ln => {
+    const lineW = ln.reduce((s, x, k) => s + x.ww + (k < ln.length - 1 ? x.sw : 0), 0);
+    let x = cx - lineW / 2;
+    const yMid = yCur + lh / 2;
+    ln.forEach((it, k) => {
+      const startP = (it.idx / totalItems) * 0.68;
+      const wp = prog >= 0.999 ? 1 : cl((prog - startP) / 0.34);
+      if (wp > 0.01) {
+        if (it.kind === 'icon') {
+          const pop = ezOutBack(wp, 1.5);
+          const icx = x + it.ww / 2;
+          drawWashBlob(g, icx, yMid, it.iconBox * 0.56, it.iconBox * 0.48, 'rgba(232, 179, 57, 0.16)');
+          drawToken(g, it.tk, icx, yMid, it.iconBox * (0.75 + 0.25 * pop), it.iconBox * (0.75 + 0.25 * pop), wp, t, imgs, 40);
+        } else {
+          const e = it.red ? ezOutBack(wp, 1.3) : ezOutExpo(wp);
+          g.save();
+          g.font = `${it.wt} ${it.sz}px ${F_BOLD}`;
+          g.textBaseline = 'middle'; g.textAlign = 'left';
+          if (it.hl) {
+            const padX = Math.max(7, it.sz * 0.14);
+            g.fillStyle = HL_WASH;
+            g.beginPath();
+            g.roundRect(x - padX, yMid - it.sz * 0.54, (it.ww + padX * 2) * ezOutExpo(wp), it.sz * 1.12, 10);
+            g.fill();
+          }
+          g.globalAlpha *= cl(wp * 3);
+          g.fillStyle = it.red ? RED : INK;
+          g.translate(x + it.ww / 2, yMid + (1 - e) * 22);
+          const sc = it.red ? (0.78 + 0.22 * e) : (0.94 + 0.06 * e);
+          g.scale(sc, sc);
+          g.fillText(it.text, -it.ww / 2, 0);
+          g.restore();
+        }
+      }
+      x += it.ww + (k < ln.length - 1 ? it.sw : 0);
+    });
+    yCur += lh;
+  });
+  return { width: maxW, height: totalH };
+}
+
+// vẽ vòng tròn tỉ lệ màu nước vẽ tay (0% -> target%)
+function drawProgressRing(g, cx, cy, r, targetPct, prog, col = RED) {
+  const p = ezOutExpo(cl(prog));
+  const curPct = Math.round(targetPct * p);
+  const startA = -Math.PI / 2;
+  const endA = startA + (Math.PI * 2) * (cl(targetPct, 1, 100) / 100) * p;
+  // vòng nền mờ
+  g.save();
+  g.strokeStyle = 'rgba(36, 48, 60, 0.10)'; g.lineWidth = r * 0.19; g.lineCap = 'round';
+  g.beginPath(); g.arc(cx, cy, r, 0, Math.PI * 2); g.stroke();
+  // cung màu chính vẽ tay có rung nhẹ 6fps
+  const steps = Math.max(4, Math.round(48 * p));
+  g.strokeStyle = col; g.lineWidth = r * 0.20; g.lineCap = 'round';
+  g.beginPath();
+  for (let i = 0; i <= steps; i++) {
+    const a = startA + (endA - startA) * (i / steps);
+    const rr = r + Math.sin(a * 4) * 2.2 + jn(0.9);
+    const x = cx + Math.cos(a) * rr, y = cy + Math.sin(a) * rr;
     i === 0 ? g.moveTo(x, y) : g.lineTo(x, y);
   }
-  g.closePath(); g.fill();
+  g.stroke();
+  // con số đếm sống ở giữa
+  g.font = `900 ${Math.round(r * 0.56)}px ${F_BOLD}`;
+  g.fillStyle = INK; g.textAlign = 'center'; g.textBaseline = 'middle';
+  g.fillText(`${curPct}%`, cx, cy + 4);
   g.restore();
 }
 
@@ -671,7 +802,9 @@ function layoutRichWords(g, words, baseSize, maxW, weight, kineticScale, heroRat
     const wt = w.red ? heroWt : plainWt;
     g.font = `${wt} ${sz}px ${F_BOLD}`;
     const ww = g.measureText(w.text).width;
-    const sw = w.sp ? g.measureText(' ').width : 0;
+    const nextW = words[i + 1];
+    const scaleBoundaryPad = (useScale && w.sp && nextW && nextW.red !== w.red) ? Math.round(baseSize * 0.16) : 0;
+    const sw = (w.sp ? g.measureText(' ').width : 0) + scaleBoundaryPad;
     const item = { ...w, sz, wt, ww, sw, idx: i };
     if (cur.length && curW + ww > maxW) {
       lines.push(cur);
@@ -1146,27 +1279,22 @@ function drawToken(g, tk, cx, cy, boxW, boxH, prog, t, imgs, fontSz = 64, textOp
         g.drawImage(pc, -dw / 2, imgY - dh / 2, dw, dh);
         g.restore();
       } else if (p.kind === 'multiply') {
-        if (textOpts && textOpts.onDark) drawStickerBacking(g, 0, imgY, dw, dh);
         g.save();
         g.globalCompositeOperation = 'multiply';
         g.drawImage(pc, -dw / 2, imgY - dh / 2, dw, dh);
         g.restore();
       } else {
-        if (textOpts && textOpts.onDark) {
-          drawStickerBacking(g, 0, imgY, dw, dh);
-        } else {
-          // bóng tiếp xúc giấy 2 tầng mềm tạo cảm giác đồ vật nổi nhẹ trên mặt giấy
-          g.save();
-          const sh = g.createRadialGradient(0, imgY + dh * 0.48, dw * 0.04, 0, imgY + dh * 0.48, dw * 0.40);
-          sh.addColorStop(0, 'rgba(36, 48, 60, 0.13)');
-          sh.addColorStop(0.6, 'rgba(36, 48, 60, 0.05)');
-          sh.addColorStop(1, 'rgba(36, 48, 60, 0)');
-          g.fillStyle = sh;
-          g.beginPath();
-          g.ellipse(0, imgY + dh * 0.48, dw * 0.40, Math.max(7, dh * 0.065), 0, 0, Math.PI * 2);
-          g.fill();
-          g.restore();
-        }
+        // bóng tiếp xúc giấy 2 tầng mềm tạo cảm giác đồ vật nổi nhẹ trên mặt giấy
+        g.save();
+        const sh = g.createRadialGradient(0, imgY + dh * 0.48, dw * 0.04, 0, imgY + dh * 0.48, dw * 0.40);
+        sh.addColorStop(0, 'rgba(36, 48, 60, 0.13)');
+        sh.addColorStop(0.6, 'rgba(36, 48, 60, 0.05)');
+        sh.addColorStop(1, 'rgba(36, 48, 60, 0)');
+        g.fillStyle = sh;
+        g.beginPath();
+        g.ellipse(0, imgY + dh * 0.48, dw * 0.40, Math.max(7, dh * 0.065), 0, 0, Math.PI * 2);
+        g.fill();
+        g.restore();
         g.drawImage(pc, -dw / 2, imgY - dh / 2, dw, dh);
       }
       g.restore();
@@ -1194,17 +1322,25 @@ function drawToken(g, tk, cx, cy, boxW, boxH, prog, t, imgs, fontSz = 64, textOp
   g.restore();
 }
 
-// ---------------- đọc kịch bản (7 bố cục chuẩn: thêm "đảo cực" + alias tương thích) ----------------
+// ---------------- đọc kịch bản (Đa hình thái sáng tạo 100% tông sáng ấm, KHÔNG nền đen) ----------------
 const LAYOUT_MAP = {
-  // 7 bố cục chuẩn
+  // 9 hình thái sáng tạo chủ lực (không lặp template)
+  'tranh': 'tranh', 'toan canh': 'tranh', 'tranh ve': 'tranh', 'minh hoa': 'tranh', 'boi canh': 'tranh',
+  'long chu': 'long_chu', 'chu long hinh': 'long_chu', 'inline': 'long_chu',
+  'gach sua': 'gach_sua', 'gach bo sua': 'gach_sua', 'sua tay': 'gach_sua', 'phan bien': 'gach_sua', 'dao cuc': 'gach_sua', 'twist': 'gach_sua',
+  'duong cong': 'duong_cong', 'do thi': 'duong_cong', 'bieu do': 'duong_cong',
+  'can nghieng': 'can_nghieng', 'bap benh': 'can_nghieng', 'can bang': 'can_nghieng', 'doi trong': 'can_nghieng',
+  'tang an': 'tang_an', 'mat cat': 'tang_an', 'tang bang': 'tang_an', 'noi chim': 'tang_an',
+  'hanh trinh': 'hanh_trinh', 'con duong': 'hanh_trinh', 'lo trinh': 'hanh_trinh', 'chang': 'hanh_trinh',
+  'truyen tranh': 'truyen_tranh', 'cat dan': 'truyen_tranh', 'ghi chu': 'truyen_tranh', 'storyboard': 'truyen_tranh', 'note': 'truyen_tranh',
+  'ty le': 'ty_le', 'ti le': 'ty_le', 'vong tron': 'ty_le', 'phan tram': 'ty_le', 'thanh do': 'ty_le',
+  // các bố cục cổ điển (vẫn tương thích 100% kịch bản cũ)
   'tieu de': 'tieu_de', 'chu': 'tieu_de', 'mo dau': 'tieu_de', 'muc': 'tieu_de', 'phan': 'tieu_de', 'thoi quen': 'tieu_de', 'chuong': 'tieu_de',
   'don': 'don', 'canh don': 'don', 'canh': 'don', 'trai phai': 'don', 'hai ben': 'don', 'trich dan': 'don', 'con so': 'don',
   'so sanh': 'so_sanh', 'doi chieu': 'so_sanh', 'sai dung': 'so_sanh',
   'quy trinh': 'quy_trinh', 'chuoi': 'quy_trinh', 'mui ten': 'quy_trinh',
   'toa tron': 'toa_tron', 'xung quanh': 'toa_tron',
   'danh sach': 'danh_sach', 'checklist': 'danh_sach', 'liet ke': 'danh_sach',
-  'dao cuc': 'dao_cuc', 'dao nguoc': 'dao_cuc', 'nen toi': 'dao_cuc', 'phan bien': 'dao_cuc', 'twist': 'dao_cuc',
-  // alias bố cục cũ vẫn hoạt động nếu kịch bản cũ dùng
   'vong cung': 'vong_cung',
   're nhanh': 're_nhanh', 'phan nhanh': 're_nhanh',
   'hang ngang': 'hang_ngang', 'ba hinh': 'hang_ngang', 'chan dung': 'hang_ngang',
@@ -1214,12 +1350,12 @@ const LAYOUT_MAP = {
 
 function parse(text) {
   const src = String(text || '').replace(/\r\n/g, '\n').replace(/\r/g, '\n').replace(/^```.*$/gm, '');
-  const kb = { ten: 'Sổ Tay Vẽ Tay', khung: 'ngang', giong: 'Hải Đăng', nhac: 'nhe_nhang', phude: false, canh: [], anh: {}, anhRieng: {}, bao: [] };
+  const kb = { ten: 'Sổ Tay Vẽ Tay', khung: 'ngang', giong: 'Hải Đăng', nhac: 'nhe_nhang', phude: false, canh: [], anh: {}, anhRieng: {}, anhTranh: {}, bao: [] };
   let cur = null;
   const pushCur = () => {
     if (!cur) return;
     if (!cur.loi && !cur.hienRaw) return;
-    cur.items = parseHien(cur.kieu, cur.hienRaw, kb.anh, kb.anhRieng, kb.bao, kb.canh.length + 1);
+    cur.items = parseHien(cur.kieu, cur.hienRaw, kb.anh, kb.anhRieng, kb.anhTranh, kb.bao, kb.canh.length + 1);
     kb.canh.push(cur);
     cur = null;
   };
@@ -1239,6 +1375,7 @@ function parse(text) {
       const id = bareImg[1].toLowerCase();
       kb.anh[id] = bareImg[2].trim();
       if (!OBJECTS.has(id)) kb.anhRieng[id] = bareImg[2].trim();
+      if (isFullSceneId(id)) kb.anhTranh[id] = true;
       continue;
     }
     const mm = cleanLine.match(/^([^:]{2,16}):\s*(.*)$/);
@@ -1248,26 +1385,28 @@ function parse(text) {
         if (k === 'ten' || k === 'tieu de') kb.ten = v;
         else if (k === 'khung') kb.khung = /doc/.test(khongDau(v)) ? 'doc' : /ca/.test(khongDau(v)) ? 'ca_hai' : 'ngang';
         else if (k === 'giong') kb.giong = v;
-        else if (k === 'nhac') kb.nhac = khongDau(v).replace(/\s+/g, '_') || 'tat';
+        else if (k === 'nhac') kb.nhac = khongDau(v).replace(/\s+/g, '_') || 'nhe_nhang';
         else if (k === 'phu de') kb.phude = !/^(tat|khong|0|no|off)$/.test(khongDau(v));
-        else if (k === 'anh' || k === 'hinh anh') {
+        else if (k === 'anh' || k === 'hinh anh' || k === 'tranh') {
           const am = v.match(/^@?([a-z0-9_]+)\s*[:=]\s*(.+)$/i);
           if (am) {
             const id = am[1].toLowerCase();
             kb.anh[id] = am[2].trim();
             if (!OBJECTS.has(id)) kb.anhRieng[id] = am[2].trim();
+            if (k === 'tranh' || isFullSceneId(id)) kb.anhTranh[id] = true;
           }
         }
         continue;
       }
       if (k === 'loi' || k === 'ke' || k === 'doc') { cur.loi = (cur.loi ? cur.loi + ' ' : '') + v; continue; }
       if (k === 'hien' || k === 'hinh' || k === 'bo cuc') { cur.hienRaw = (cur.hienRaw ? cur.hienRaw + ' ; ' : '') + v; continue; }
-      if (k === 'anh' || k === 'hinh anh') {
+      if (k === 'anh' || k === 'hinh anh' || k === 'tranh') {
         const am = v.match(/^@?([a-z0-9_]+)\s*[:=]\s*(.+)$/i);
         if (am) {
           const id = am[1].toLowerCase();
           kb.anh[id] = am[2].trim();
           if (!OBJECTS.has(id)) kb.anhRieng[id] = am[2].trim();
+          if (k === 'tranh' || isFullSceneId(id)) kb.anhTranh[id] = true;
         }
         continue;
       }
@@ -1301,25 +1440,110 @@ function parseSideSpec(raw, reg, warnArr, sceneIdx) {
   return { tag, visual: tk.loai === 'chu' ? null : tk, text: tk.loai === 'chu' ? tk.text : '' };
 }
 
-function parseHien(kieu, raw, anhMap, anhRiengMap, warnArr, sceneIdx) {
+function parseHien(kieu, raw, anhMap, anhRiengMap, anhTranhMap, warnArr, sceneIdx) {
   let s = String(raw || '').trim();
   let extraFx = '';
   if (/\+\s*dau_x\b/i.test(s)) { extraFx = 'dau_x'; s = s.replace(/\+\s*dau_x\b/i, '').trim(); }
   else if (/\+\s*tang_truong\b/i.test(s)) { extraFx = 'tang_truong'; s = s.replace(/\+\s*tang_truong\b/i, '').trim(); }
-  const reg = tk => {
+  const reg = (tk, isSceneArt = false) => {
     if (tk && tk.loai === 'anh') {
       if (!anhMap[tk.id]) anhMap[tk.id] = tk.mo_ta || OBJECT_DESCS[tk.id] || tk.id.replace(/_/g, ' ');
       if (!tk.builtin && !anhRiengMap[tk.id]) anhRiengMap[tk.id] = anhMap[tk.id];
+      if (isSceneArt || isFullSceneId(tk.id)) anhTranhMap[tk.id] = true;
     }
     return tk;
   };
+  const regInlineIcons = str => {
+    const rx = /\[([a-z0-9_@]+)\]|@([a-z0-9_]+)/gi;
+    let m;
+    while ((m = rx.exec(str))) {
+      const id = (m[1] || m[2] || '').replace(/^@/, '').toLowerCase();
+      if (id.length >= 2) reg({ loai: 'anh', id, mo_ta: OBJECT_DESCS[id] || '', builtin: OBJECTS.has(id) }, false);
+    }
+  };
+
+  // 1) TRANH TOÀN CẢNH HÒA NỀN GIẤY (Full-Bleed Watercolor Scene + Kinetic Text)
+  if (kieu === 'tranh') {
+    const parts = s.split(/\s*\|\s*/).filter(Boolean);
+    const first = parts[0] ? reg(parseToken(parts[0], warnArr, sceneIdx), true) : null;
+    if (first && first.loai === 'anh') {
+      return { art: first, caption: parts.slice(1).join(' | ').trim(), fx: extraFx };
+    }
+    return { art: null, caption: s, fx: extraFx };
+  }
+  // 2) CHỮ KHỔNG LỒ LỒNG HÌNH TRỰC TIẾP (VD: ĐỪNG [dong_ho] *CHỜ ĐỢI* | HÃY [la_ban] ==BẮT ĐẦU==)
+  if (kieu === 'long_chu') {
+    const lines = s.split(/\s*\|\s*/).filter(Boolean).slice(0, 3);
+    lines.forEach(regInlineIcons);
+    return { lines, fx: extraFx };
+  }
+  // 3) GẠCH BỎ & VIẾT SỬA BẰNG BÚT TAY (VD: Kế hoạch 20 năm | *Không ai* biết trước! | @la_ban)
+  if (kieu === 'gach_sua') {
+    const parts = s.split(/\s*\|\s*/).filter(Boolean);
+    let myth = parts[0] || '', truth = parts[1] || '', visual = null;
+    if (parts[2]) {
+      const cand = parseToken(parts[2], warnArr, sceneIdx);
+      if (cand.loai === 'anh') visual = reg(cand);
+    } else if (parts.length === 1) {
+      truth = parts[0]; myth = '';
+    }
+    return { myth, truth, visual, fx: extraFx };
+  }
+  // 4) ĐỒ THỊ ĐƯỜNG CONG CÂU CHUYỆN (VD: thung_lung | Thời gian -> Kết quả | Thung lũng *nản lòng* -> Điểm *bứt phá*)
+  if (kieu === 'duong_cong') {
+    const parts = s.split(/\s*\|\s*/).filter(Boolean);
+    const shapes = new Set(['tang', 'thung_lung', 'song', 'giam', 'cat_nhau']);
+    let shape = 'thung_lung', idx = 0;
+    if (parts[0] && shapes.has(khongDau(parts[0]).replace(/\s+/g, '_'))) {
+      shape = khongDau(parts[0]).replace(/\s+/g, '_');
+      idx = 1;
+    }
+    const axPart = parts[idx] || 'Thời gian -> Kết quả';
+    const [xLbl = 'Thời gian', yLbl = 'Kết quả'] = axPart.split(/\s*(?:->|→|\/)\s*/);
+    const notePart = parts[idx + 1] || parts[idx] || '';
+    const [midLbl = '', endLbl = ''] = notePart.includes('->') || notePart.includes('→')
+      ? notePart.split(/\s*(?:->|→)\s*/)
+      : ['', notePart];
+    return { shape, xLbl: xLbl.trim(), yLbl: yLbl.trim(), midLbl: midLbl.trim(), endLbl: endLbl.trim(), fx: extraFx };
+  }
+  // 5) CÂN BẬP BÊNH CƠ HỌC ĐỘNG (VD: @mat_na : Ảo tưởng | @la_ban : *Hành động* thực tế)
+  if (kieu === 'can_nghieng') {
+    const sides = s.split(/\s*\|\s*/).filter(Boolean).slice(0, 2).map(x => parseSideSpec(x, reg, warnArr, sceneIdx));
+    return { left: sides[0] || { tag: 'nhe', visual: null, text: '' }, right: sides[1] || { tag: 'nang', visual: null, text: '' }, fx: extraFx };
+  }
+  // 6) MẶT CẮT TẦNG ẨN 10% NỔI / 90% CHÌM (VD: @chiec_cup : Thành quả *10%* | Nỗ lực ; Thất bại ; ==Kiên trì==)
+  if (kieu === 'tang_an') {
+    const parts = s.split(/\s*\|\s*/).filter(Boolean);
+    const topSpec = parseSideSpec(parts[0] || 'Bề nổi *10%*', reg, warnArr, sceneIdx);
+    const deepRaw = parts.slice(1).join(' ; ');
+    const deepItems = deepRaw.split(/\s*;\s*/).map(x => x.trim()).filter(Boolean).slice(0, 4);
+    return { top: topSpec, deep: deepItems.length ? deepItems : ['Nỗ lực thầm lặng', 'Thử và sai', '==Kiên trì== mỗi ngày'], fx: extraFx };
+  }
+  // 7) HÀNH TRÌNH ĐƯỜNG UỐN LƯỢN CHỮ S (2–4 chặng: @hat_giong : Thử nhỏ | @cuc_tay : Sửa sai | @ngon_hai_dang : *Bứt phá*)
+  if (kieu === 'hanh_trinh') {
+    const stops = s.split(/\s*(?:\||->|→)\s*/).filter(Boolean).slice(0, 4).map(x => parseSideSpec(x, reg, warnArr, sceneIdx));
+    return { stops, fx: extraFx };
+  }
+  // 8) TRUYỆN TRANH / CẮT DÁN GIẤY NOTE WASHI (2–4 khung bật nối tiếp)
+  if (kieu === 'truyen_tranh') {
+    const panels = s.split(/\s*\|\s*/).filter(Boolean).slice(0, 4).map(x => parseSideSpec(x, reg, warnArr, sceneIdx));
+    return { panels, fx: extraFx };
+  }
+  // 9) VÒNG TRÒN TỈ LỆ / THANH ĐO MÀU NƯỚC (VD: 85% | Phần lớn kết quả đến từ ==thử và sửa==)
+  if (kieu === 'ty_le') {
+    const parts = s.split(/\s*\|\s*/).filter(Boolean);
+    const mNum = (parts[0] || '').match(/(\d{1,3})/);
+    const pct = mNum ? cl(parseInt(mNum[1], 10), 5, 100) : 80;
+    const headline = parts[1] || parts[0] || '';
+    const sub = parts[2] || '';
+    return { pct, headline, sub, fx: extraFx };
+  }
 
   if (kieu === 'so_sanh') {
     const sides = s.split(/\s*\|\s*/).filter(Boolean).slice(0, 2).map(x => parseSideSpec(x, reg, warnArr, sceneIdx));
     return { left: sides[0] || { tag: 'sai', visual: null, text: '' }, right: sides[1] || { tag: 'dung', visual: null, text: '' }, fx: extraFx };
   }
   if (kieu === 'danh_sach') {
-    // hỗ trợ optional "but_so : Mục 1 | Mục 2 | Mục 3" hoặc "Mục 1 | Mục 2 | Mục 3"
     let visual = null, body = s;
     const cm = s.match(/^(@?[a-z0-9_]+)\s*:\s*(.+)$/i);
     if (cm && cm[2].includes('|')) {
@@ -1381,31 +1605,21 @@ function computeBeats(nhip, count, span, startAt = 0.08, endFrac = 0.80) {
   return picked;
 }
 
-// ---------------- dựng timeline + SFX theo hành động + khoảng lặng Silence Drop ----------------
+// ---------------- dựng timeline + SFX theo hành động + khoảng lặng Silence Drop (100% sáng ấm) ----------------
 function build(kb, durs = null, nhips = null) {
   const canh = [], noi = [], am = [], lang = [];
   let t = 0.15;
   kb.canh.forEach((c, i) => {
     const wc = (c.loi || '').trim().split(/\s+/).filter(Boolean).length || 6;
-    const isDark = isDarkScene(c);
-    // cho phép cảnh cực ngắn 1.5s khi câu LỜI ngắn 4-8 tiếng (phá nhịp điệu), thay vì ép tối thiểu 2.6s
-    const est = Math.max(1.55, Math.min(12, wc / 3.25 + (isDark ? 0.85 : 0.55)));
-    const extraPause = isDark ? 0.22 : 0;
+    const isTwist = c.kieu === 'gach_sua';
+    const est = Math.max(1.55, Math.min(12, wc / 3.25 + (isTwist ? 0.80 : 0.55)));
+    const extraPause = isTwist ? 0.18 : 0;
     const d = (durs && durs[i] > 0.2) ? durs[i] + 0.34 + extraPause : est;
     const t0 = t, t1 = t + d;
     const nhip = nhips && nhips[i];
-    noi.push({ t: round3(t0 + (isDark ? 0.22 : 0.08)), d: round3(durs && durs[i] ? durs[i] : Math.max(0.8, d - 0.34 - extraPause)), loi: c.loi || '', nhip });
+    noi.push({ t: round3(t0 + (isTwist ? 0.18 : 0.08)), d: round3(durs && durs[i] ? durs[i] : Math.max(0.8, d - 0.34 - extraPause)), loi: c.loi || '', nhip });
 
-    // SFX chuyển cảnh mềm mại: whip-pan whoosh nhẹ trên chuyển cảnh, impact trầm khi vào cảnh đảo cực
-    if (i > 0) {
-      am.push({ t: round3(t0), ten: 'whoosh', to: isDark ? 0.65 : 0.44 });
-    }
-    if (isDark) {
-      am.push({ t: round3(t0 + 0.04), ten: 'impact', to: 0.92 });
-      // Silence Drop: tắt nhạc nền đột ngột ngay trước & trong câu đảo cực (1.8-2.4s) rồi fade-in lại ở cảnh sau
-      const dropEnd = Math.min(t1, t0 + Math.max(1.85, Math.min(2.45, d * 0.88)));
-      lang.push({ t0: round3(Math.max(0, t0 - 0.20)), t1: round3(dropEnd) });
-    }
+    if (i > 0) am.push({ t: round3(t0), ten: 'whoosh', to: c.kieu === 'tranh' ? 0.52 : 0.44 });
 
     const span = Math.max(0.8, d - 0.22);
     const its = c.items;
@@ -1416,15 +1630,67 @@ function build(kb, durs = null, nhips = null) {
     };
 
     let beats = null;
-    if (isDark) {
-      const ls = its.list || [];
-      beats = computeBeats(nhip, Math.max(1, ls.length), span, 0.14, 0.72);
-      ls.forEach((tk, k) => {
+    if (c.kieu === 'tranh') {
+      am.push({ t: round3(t0 + 0.10), ten: 'pop', to: 0.65 });
+      if (hasHl) am.push({ t: round3(t0 + Math.min(0.9, span * 0.45)), ten: 'marker', to: 0.72 });
+    } else if (c.kieu === 'long_chu') {
+      const lines = its.lines || [];
+      beats = computeBeats(nhip, Math.max(1, lines.length), span, 0.08, 0.68);
+      lines.forEach((ln, k) => {
         const at = t0 + beats[k];
-        if (k > 0) am.push({ t: round3(at), ten: 'pop', to: 0.84 });
-        if (tk && tk.text && /==[^=]+==/.test(tk.text)) am.push({ t: round3(at + 0.18), ten: 'marker', to: 0.76 });
+        am.push({ t: round3(at), ten: 'pop', to: 0.82 });
+        if (/==[^=]+==/.test(ln)) am.push({ t: round3(at + 0.24), ten: 'marker', to: 0.74 });
       });
-      if (ls.length <= 1) am.push({ t: round3(t0 + Math.min(0.85, span * 0.55)), ten: 'draw', to: 0.62 });
+    } else if (c.kieu === 'gach_sua') {
+      am.push({ t: round3(t0 + 0.08), ten: 'pop', to: 0.68 });
+      am.push({ t: round3(t0 + span * 0.26), ten: 'draw', to: 0.88 });
+      am.push({ t: round3(t0 + span * 0.34), ten: 'impact', to: 0.88 });
+      if (hasHl) am.push({ t: round3(t0 + span * 0.56), ten: 'marker', to: 0.74 });
+      // Silence Drop chiến lược ngay cú gạch bỏ định kiến (giữ tối đa 2 cú drop cách nhau >= 20s)
+      if (!lang.length || (t0 - lang[lang.length - 1].t1) > 20) {
+        const dropEnd = Math.min(t1, t0 + Math.max(1.75, Math.min(2.35, d * 0.84)));
+        lang.push({ t0: round3(Math.max(0, t0 - 0.18)), t1: round3(dropEnd) });
+      }
+    } else if (c.kieu === 'duong_cong') {
+      am.push({ t: round3(t0 + 0.08), ten: 'draw', to: 0.65 });
+      am.push({ t: round3(t0 + span * 0.22), ten: 'draw', to: 0.78 });
+      am.push({ t: round3(t0 + span * 0.68), ten: 'pop', to: 0.84 });
+      if (hasHl) am.push({ t: round3(t0 + span * 0.76), ten: 'marker', to: 0.72 });
+    } else if (c.kieu === 'can_nghieng') {
+      am.push({ t: round3(t0 + 0.08), ten: 'pop', to: 0.76 });
+      am.push({ t: round3(t0 + span * 0.36), ten: 'impact', to: 0.74 });
+      am.push({ t: round3(t0 + span * 0.44), ten: 'pop', to: 0.84 });
+    } else if (c.kieu === 'tang_an') {
+      am.push({ t: round3(t0 + 0.08), ten: 'pop', to: 0.76 });
+      am.push({ t: round3(t0 + 0.22), ten: 'draw', to: 0.66 });
+      const deep = its.deep || [];
+      beats = computeBeats(nhip, Math.max(1, deep.length), span, span * 0.26, 0.76);
+      deep.forEach((ln, k) => {
+        const at = t0 + beats[k];
+        am.push({ t: round3(at), ten: 'pop', to: 0.76 });
+        if (/==[^=]+==/.test(ln)) am.push({ t: round3(at + 0.18), ten: 'marker', to: 0.72 });
+      });
+    } else if (c.kieu === 'hanh_trinh') {
+      const stops = its.stops || [];
+      beats = computeBeats(nhip, Math.max(1, stops.length), span, 0.08, 0.74);
+      stops.forEach((_, k) => {
+        const at = t0 + beats[k];
+        if (k > 0) am.push({ t: round3(at - 0.16), ten: 'draw', to: 0.66 });
+        am.push({ t: round3(at), ten: 'pop', to: 0.82 });
+      });
+      if (hasHl) am.push({ t: round3(t0 + span * 0.70), ten: 'marker', to: 0.70 });
+    } else if (c.kieu === 'truyen_tranh') {
+      const panels = its.panels || [];
+      beats = computeBeats(nhip, Math.max(1, panels.length), span, 0.08, 0.74);
+      panels.forEach((pn, k) => {
+        const at = t0 + beats[k];
+        am.push({ t: round3(at), ten: 'pop', to: 0.82 });
+        if (pn && pn.text && /==[^=]+==/.test(pn.text)) am.push({ t: round3(at + 0.20), ten: 'marker', to: 0.70 });
+      });
+    } else if (c.kieu === 'ty_le') {
+      am.push({ t: round3(t0 + 0.06), ten: 'impact', to: 0.78 });
+      am.push({ t: round3(t0 + 0.20), ten: 'draw', to: 0.74 });
+      if (hasHl) am.push({ t: round3(t0 + span * 0.52), ten: 'marker', to: 0.74 });
     } else if (c.kieu === 'tieu_de') {
       const ls = its.list || [];
       beats = computeBeats(nhip, Math.max(1, ls.length), span, 0.08, 0.66);
@@ -1455,7 +1721,7 @@ function build(kb, durs = null, nhips = null) {
         row.forEach((tk, k) => {
           const at = base + k * stepGap;
           if (k > 0) am.push({ t: round3(at - 0.22), ten: 'draw', to: 0.72 });
-          am.push({ t: round3(at), ten: tk.loai === 'chu' ? 'pop' : 'pop', to: 0.78 });
+          am.push({ t: round3(at), ten: 'pop', to: 0.78 });
         });
       });
       if (hasHl) am.push({ t: round3(t0 + span * 0.55), ten: 'marker', to: 0.68 });
@@ -1492,9 +1758,8 @@ function build(kb, durs = null, nhips = null) {
     t = t1;
   });
 
-  // Nếu kịch bản không có cảnh "đảo cực" nhưng dài >= 5 cảnh -> vẫn đặt 1 khoảng lặng tinh tế ở cảnh số liệu lớn hoặc câu chốt kế cuối
   if (!lang.length && canh.length >= 5) {
-    const pick = canh.find((c, idx) => idx >= 2 && c.kieu === 'don' && c.items.list && c.items.list.length === 2 && isShortStat(c.items.list[0]))
+    const pick = canh.find((c, idx) => idx >= 2 && (c.kieu === 'ty_le' || (c.kieu === 'don' && c.items.list && c.items.list.length === 2 && isShortStat(c.items.list[0]))))
       || canh[canh.length - 2];
     if (pick) {
       lang.push({ t0: round3(Math.max(0, pick.t0 - 0.16)), t1: round3(Math.min(pick.t1, pick.t0 + Math.min(1.8, pick.dur * 0.72))) });
@@ -1504,25 +1769,40 @@ function build(kb, durs = null, nhips = null) {
 }
 const round3 = x => Math.round(x * 1000) / 1000;
 
-// ---------------- tính camera Ken Burns + vị trí vật mỏ neo (cho chuyển cảnh Match-Cut liên kết) ----------------
+// ---------------- tính camera Ken Burns + theo dõi đường hành trình + vật mỏ neo Match-Cut ----------------
 function getSceneCam(c, lt, W, H) {
   const doc = H > W;
   const sceneU = cl(lt / Math.max(1.0, c.dur));
   const si = c.idx || 0;
   let camScale = 1.0, camDx = 0, camDy = 0;
-  if (c.kieu === 'dao_cuc') {
-    // đảo cực: đẩy máy quay tiến mạnh bằng easeOutExpo rồi trôi chậm đầy kịch tính
-    camScale = 1.00 + 0.055 * ezOutExpo(cl(sceneU * 1.4)) + 0.02 * sceneU;
+  if (c.kieu === 'tranh') {
+    camScale = 1.00 + 0.03 * sceneU;
     camDx = (si % 2 === 0 ? 1 : -1) * (10 * sceneU - 5);
-    camDy = -5 * sceneU;
+    camDy = -4 * sceneU + 2;
+  } else if (c.kieu === 'hanh_trinh') {
+    // máy quay bám dọc hành trình chữ S từ đầu chặng tới cuối chặng!
+    camScale = 1.05 - 0.04 * ez(sceneU);
+    camDx = doc ? Math.sin(sceneU * Math.PI) * 14 : (36 - 72 * ez(sceneU));
+    camDy = doc ? (38 - 76 * ez(sceneU)) : Math.sin(sceneU * Math.PI * 1.5) * 14;
+  } else if (c.kieu === 'tang_an') {
+    // máy quay lặn nhẹ xuống tầng sâu dưới mặt nước!
+    camScale = 1.035 - 0.025 * ez(sceneU);
+    camDy = 26 - 48 * ez(sceneU);
+  } else if (c.kieu === 'duong_cong') {
+    camScale = 1.04 - 0.03 * ez(sceneU);
+    camDx = 24 - 46 * ez(sceneU);
+    camDy = -6 + 12 * ez(sceneU);
+  } else if (c.kieu === 'gach_sua' || c.kieu === 'long_chu') {
+    camScale = 1.00 + 0.048 * ezOutExpo(cl(sceneU * 1.3)) + 0.015 * sceneU;
+    camDx = (si % 2 === 0 ? 1 : -1) * (12 * sceneU - 6);
   } else if (c.kieu === 'quy_trinh' || c.kieu === 'toa_tron') {
     camScale = 1.065 - 0.065 * ezOutExpo(sceneU);
     camDy = (1 - ezOutExpo(sceneU)) * 12;
-  } else if (c.kieu === 'so_sanh') {
+  } else if (c.kieu === 'so_sanh' || c.kieu === 'can_nghieng') {
     camScale = 1.00 + 0.036 * sceneU;
-    camDx = doc ? 0 : (18 - 36 * ez(sceneU));
+    camDx = doc ? 0 : (16 - 32 * ez(sceneU));
     camDy = doc ? (14 - 28 * ez(sceneU)) : 0;
-  } else if (c.kieu === 'danh_sach') {
+  } else if (c.kieu === 'danh_sach' || c.kieu === 'truyen_tranh') {
     camScale = 1.00 + 0.038 * sceneU;
     camDy = 12 - 24 * sceneU;
   } else {
@@ -1537,7 +1817,7 @@ function getSceneCam(c, lt, W, H) {
 function getSceneAnchor(c, W, H) {
   if (!c || !c.items) return null;
   const doc = H > W, si = c.idx || 0, it = c.items;
-  if (c.kieu === 'don' || c.kieu === 'dao_cuc') {
+  if (c.kieu === 'don') {
     const ls = it.list || [];
     if (ls.length >= 2 && ls[0] && ls[0].loai === 'anh') {
       if (!doc) {
@@ -1562,20 +1842,19 @@ function getSceneAnchor(c, W, H) {
   return null;
 }
 
-// ---------------- vẽ 1 cảnh 3 lớp Parallax + Kinetic Typography + Đảo cực ----------------
+// ---------------- vẽ 1 cảnh 3 lớp Parallax — 100% TÔNG SÁNG ẤM & 9 HÌNH THÁI SÁNG TẠO ----------------
 function renderScene(g, c, t, W, H, imgs, opts = {}) {
   const doc = H > W;
   const lt = Math.max(0, t - c.t0), span = Math.max(0.8, c.dur - 0.15);
   const si = c.idx || 0;
   const its = c.items;
-  const isDark = isDarkScene(c);
   const skipId = opts.skipId || '';
   const { camScale, camDx, camDy, sceneU } = getSceneCam(c, lt, W, H);
-  const tokOpts = { skipId, onDark: isDark };
+  const tokOpts = { skipId };
 
-  // LỚP 1 — Hậu cảnh Parallax 0.35× (vân giấy + chữ watermark mờ chạy chậm ngược chiều)
+  // LỚP 1 — Hậu cảnh Parallax 0.35×
   if (!opts.skipBackdrop) {
-    drawBackdropLayer(g, c, W, H, isDark, camDx, camDy, sceneU);
+    drawBackdropLayer(g, c, W, H, camDx, camDy, sceneU);
   }
 
   // LỚP 2 — Nội dung chính 1.0× Camera Ken Burns
@@ -1585,81 +1864,541 @@ function renderScene(g, c, t, W, H, imgs, opts = {}) {
   g.translate(-W * 0.5, -H * 0.5);
 
   try {
-    // 0) ĐẢO CỰC NỀN TỐI (CHỈ kích hoạt khi kịch bản ghi rõ "--- CẢNH: đảo cực")
-    if (isDark) {
-      const ls = its.list || [];
-      const heroRatio = doc ? 1.44 : 1.62;
-      const darkTextOpts = { baseColor: DARK_INK, accentColor: DARK_RED, hlColor: DARK_HL, kineticScale: true, heroRatio, wordPhysics: true };
-      const beats = c.beats || [0.12];
-
-      if (ls.length === 2 && isShortStat(ls[0]) && ls[1].loai === 'chu') {
-        // Đảo cực dạng Con số sốc + câu phản biện
-        const statY = doc ? H * 0.40 : H * 0.41;
-        const p0 = cl((lt - 0.06) / 0.48);
-        const p1 = cl((lt - Math.min(0.7, span * 0.30)) / cl(span * 0.42, 0.55, 1.4));
-        drawWashBlob(g, W / 2, statY, doc ? W * 0.36 : W * 0.25, doc ? H * 0.16 : H * 0.24, 'rgba(255, 107, 102, 0.18)');
-        const m = drawRichText(g, ls[0].text, W / 2, statY, doc ? 156 : 190, W * 0.80, p0, 'center', 900, H * 0.32, { baseColor: DARK_RED, accentColor: DARK_GOLD, hlColor: DARK_HL });
-        drawHandCircle(g, W / 2, statY, Math.max(m.width * 0.74, 138), Math.max(m.height * 0.64, 108), cl((lt - 0.22) / 0.45), DARK_GOLD, 6.5);
-        if (p1 > 0) drawRichText(g, ls[1].text, W / 2, doc ? H * 0.63 : H * 0.69, doc ? 58 : 68, W * 0.80, p1, 'center', 800, H * 0.26, darkTextOpts);
-      } else if (ls.length >= 2 && ls[0].loai === 'anh') {
-        // Đảo cực có đồ vật -> dán giấy kem cắt tay sau đồ vật để nét mực nổi bần bật
-        const p0 = cl((lt - 0.08) / 0.50);
-        const p1 = cl((lt - Math.min(0.65, span * 0.28)) / cl(span * 0.44, 0.6, 1.5));
+    // ===== A) TRANH TOÀN CẢNH HÒA NỀN GIẤY (Full-Bleed Watercolor Illustration + Kinetic Caption) =====
+    if (c.kieu === 'tranh') {
+      const artTk = its.art;
+      const im = artTk && imgs && imgs[artTk.id];
+      const hasCap = !!(its.caption && its.caption.trim());
+      const pArt = cl((lt - 0.03) / 0.58);
+      const pCap = cl((lt - 0.24) / cl(span * 0.44, 0.55, 1.4));
+      if (im && (im.naturalWidth || im.width)) {
         if (!doc) {
-          drawToken(g, ls[0], W * 0.27, H * 0.50, W * 0.35, H * 0.60, p0, t, imgs, 84, tokOpts);
-          if (p1 > 0) {
-            const m = drawRichText(g, ls[1].text || '', W * 0.49, H * 0.50, 72, W * 0.44, p1, 'left', 850, H * 0.62, { ...darkTextOpts, heroRatio: 1.42 });
-            if (m.width > 40) drawUnderline(g, W * 0.49 + m.width * 0.32, H * 0.50 + m.height / 2 + 24, Math.min(m.width * 0.55, W * 0.24), cl((p1 - 0.62) / 0.38), DARK_RED);
+          drawFullSceneArt(g, im, W * 0.50, H * 0.50, W * 0.96, H * 0.94, pArt, sceneU, si % 2 === 0 ? 1 : -1);
+        } else {
+          // dọc 9:16: tranh phủ rộng phần trên/giữa rồi hòa mềm xuống giấy kem ở dưới để chữ sắc nét
+          drawFullSceneArt(g, im, W * 0.50, hasCap ? H * 0.39 : H * 0.50, W * 0.96, hasCap ? H * 0.58 : H * 0.84, pArt, sceneU, si % 2 === 0 ? 1 : -1);
+        }
+      } else if (artTk) {
+        drawToken(g, artTk, W * 0.50, doc && hasCap ? H * 0.38 : H * 0.48, doc ? W * 0.72 : W * 0.54, doc ? H * 0.38 : H * 0.56, pArt, t, imgs);
+      }
+      if (hasCap && pCap > 0) {
+        const capRight = !doc && (si % 2 === 1);
+        if (!doc) {
+          const cx = capRight ? W * 0.71 : W * 0.29;
+          const cy = H * 0.77;
+          // mây màu giấy kem siêu mềm (không đóng khung hộp) đảm bảo chữ nổi bật 100% trên mọi bức tranh
+          g.save();
+          const cloud = g.createRadialGradient(cx, cy, 40, cx, cy, W * 0.34);
+          cloud.addColorStop(0, 'rgba(251, 248, 240, 0.92)');
+          cloud.addColorStop(0.62, 'rgba(251, 248, 240, 0.78)');
+          cloud.addColorStop(1, 'rgba(251, 248, 240, 0)');
+          g.fillStyle = cloud;
+          g.beginPath(); g.ellipse(cx, cy, W * 0.34, H * 0.19, 0, 0, Math.PI * 2); g.fill();
+          g.restore();
+          const tx = capRight ? W * 0.91 : W * 0.09;
+          const align = capRight ? 'right' : 'left';
+          const m = drawRichText(g, its.caption, tx, cy, 60, W * 0.52, pCap, align, 850, H * 0.26, { kineticScale: true, heroRatio: 1.38, wordPhysics: true });
+          if (m.width > 40) {
+            const uw = Math.min(m.width * 0.48, W * 0.26);
+            drawUnderline(g, align === 'left' ? tx + uw / 2 : tx - uw / 2, cy + m.height / 2 + 18, uw, cl((pCap - 0.58) / 0.42), RED);
           }
         } else {
-          drawToken(g, ls[0], W * 0.50, H * 0.34, W * 0.66, H * 0.33, p0, t, imgs, 72, tokOpts);
-          if (p1 > 0) drawRichText(g, ls[1].text || '', W * 0.50, H * 0.68, 62, W * 0.78, p1, 'center', 850, H * 0.30, { ...darkTextOpts, heroRatio: 1.38 });
-        }
-      } else if (ls.length >= 2 && ls.every(x => x.loai === 'chu')) {
-        // Đảo cực nhiều vế nhanh (tách bằng "|") -> nhảy nhịp kinetic từng vế theo beats, làm mờ nhẹ vế cũ để mắt khóa vào vế mới
-        const n = ls.length;
-        const activeIdx = beats.reduce((acc, bt, k) => (lt >= bt ? k : acc), 0);
-        const slotH = (doc ? H * 0.56 : H * 0.62) / n;
-        const startY = (doc ? H * 0.22 : H * 0.19);
-        const alignMode = !doc && (si % 2 === 0) ? 'left' : 'center';
-        const tx = alignMode === 'left' ? W * 0.12 : W * 0.50;
-        const maxW = alignMode === 'left' ? W * 0.76 : W * 0.82;
-        if (alignMode === 'left') drawHandLine(g, W * 0.095, startY + 12, W * 0.095, startY + slotH * n - 12, cl((lt - 0.05) / 0.45), DARK_RED, 5.0);
-        ls.forEach((tk, k) => {
-          const bt = beats[k] ?? (0.10 + k * (span * 0.7 / n));
-          const pk = cl((lt - bt) / 0.42);
-          if (pk <= 0) return;
-          const isCur = k === activeIdx;
+          const cy = H * 0.76;
           g.save();
-          g.globalAlpha *= isCur ? 1.0 : 0.42;
-          drawRichText(g, tk.text || '', tx, startY + slotH * (k + 0.5), doc ? 60 : 72, maxW, pk, alignMode, 850, slotH * 0.86, {
-            ...darkTextOpts,
-            heroRatio: doc ? 1.32 : 1.46,
-            defaultFirstAccent: k === n - 1,
-          });
+          const cloud = g.createRadialGradient(W * 0.5, cy, 40, W * 0.5, cy, W * 0.54);
+          cloud.addColorStop(0, 'rgba(251, 248, 240, 0.95)');
+          cloud.addColorStop(0.70, 'rgba(251, 248, 240, 0.80)');
+          cloud.addColorStop(1, 'rgba(251, 248, 240, 0)');
+          g.fillStyle = cloud;
+          g.beginPath(); g.ellipse(W * 0.5, cy, W * 0.54, H * 0.17, 0, 0, Math.PI * 2); g.fill();
           g.restore();
-        });
-      } else {
-        // Đảo cực 1 câu chốt độc bản kiểu poster biên tập phá căn giữa
-        const txt = ls[0] ? (ls[0].text || '') : '';
-        const typeDur = cl(span * 0.48, 0.65, 1.8);
-        const p = cl((lt - 0.08) / typeDur);
-        const leftEditorial = !doc && (si % 2 === 0);
-        const tx = leftEditorial ? W * 0.12 : W * 0.50;
-        const ty = leftEditorial ? H * 0.46 : H * 0.49;
-        const maxW = leftEditorial ? W * 0.76 : W * 0.82;
-        if (leftEditorial) {
-          drawHandLine(g, W * 0.092, H * 0.25, W * 0.092, H * 0.69, cl((lt - 0.04) / 0.42), DARK_RED, 6.0);
+          const m = drawRichText(g, its.caption, W * 0.50, cy, 60, W * 0.80, pCap, 'center', 850, H * 0.24, { kineticScale: true, heroRatio: 1.36, wordPhysics: true });
+          if (m.width > 40) drawUnderline(g, W * 0.50, cy + m.height / 2 + 20, Math.min(m.width * 0.48, W * 0.38), cl((pCap - 0.58) / 0.42), RED);
         }
-        const m = drawRichText(g, txt, tx, ty, doc ? 78 : 96, maxW, p, leftEditorial ? 'left' : 'center', 900, H * 0.50, {
-          ...darkTextOpts,
-          defaultFirstAccent: true,
-        });
-        const pu = cl((lt - typeDur * 0.68) / 0.36);
-        if (pu > 0 && m.width > 40) {
-          const ux = leftEditorial ? tx + Math.min(m.width * 0.42, W * 0.24) : W * 0.50;
-          drawUnderline(g, ux, ty + m.height / 2 + 28, Math.min(m.width * 0.56, W * 0.38), pu, DARK_RED);
-          drawSparkles(g, leftEditorial ? tx + m.width * 0.5 : W * 0.5, ty, Math.min(m.width * 0.54 + 34, W * 0.44), m.height * 0.54 + 26, cl((lt - typeDur * 0.82) / 0.32), DARK_GOLD);
+      }
+      return;
+    }
+
+    // ===== B) CHỮ KHỔNG LỒ LỒNG HÌNH TRỰC TIẾP (Inline Graphic Typography: "ĐỪNG [dong_ho] *CHỜ ĐỢI*") =====
+    if (c.kieu === 'long_chu') {
+      const lines = its.lines || [];
+      const n = Math.max(1, lines.length);
+      const beats = c.beats || lines.map((_, k) => 0.06 + k * (span * 0.65 / n));
+      const bandH = (doc ? H * 0.64 : H * 0.68) / n;
+      const startY = doc ? H * 0.18 : H * 0.16;
+      drawWashBlob(g, W * 0.50, H * 0.50, doc ? W * 0.44 : W * 0.36, doc ? H * 0.24 : H * 0.32, 'rgba(232, 179, 57, 0.11)');
+      lines.forEach((rawLine, k) => {
+        const at = beats[k] ?? (0.06 + k * (span * 0.65 / n));
+        const pk = cl((lt - at) / cl(span * 0.42, 0.55, 1.3));
+        if (pk <= 0) return;
+        const ry = startY + bandH * (k + 0.5);
+        drawInlineGraphicLine(g, rawLine, W * 0.50, ry, doc ? 64 : (n === 1 ? 94 : 78), doc ? W * 0.84 : W * 0.84, pk, t, imgs);
+      });
+      return;
+    }
+
+    // ===== C) GẠCH BỎ & VIẾT SỬA BẰNG BÚT TAY (Strike & Handwritten Rewrite — cú twist sáng tạo KHÔNG nền đen!) =====
+    if (c.kieu === 'gach_sua') {
+      const hasVis = !!its.visual;
+      const hasMyth = !!(its.myth && its.myth.trim());
+      const pMyth = cl((lt - 0.04) / 0.34);
+      const pStrike = cl((lt - span * 0.24) / 0.36);
+      const pArrow = cl((lt - span * 0.34) / 0.32);
+      const pTruth = cl((lt - span * 0.38) / cl(span * 0.42, 0.55, 1.4));
+      const mainCx = hasVis && !doc ? W * 0.36 : W * 0.50;
+      const maxW = hasVis && !doc ? W * 0.54 : (doc ? W * 0.80 : W * 0.78);
+
+      // vệt màu nước san hô cực ấm phía sau phần viết sửa
+      drawWashBlob(g, mainCx, hasMyth ? H * 0.64 : H * 0.50, doc ? W * 0.42 : W * 0.32, doc ? H * 0.16 : H * 0.24, 'rgba(230, 84, 79, 0.10)');
+
+      if (hasMyth) {
+        const mythY = doc ? (hasVis ? H * 0.24 : H * 0.30) : H * 0.31;
+        g.save();
+        g.globalAlpha *= pStrike > 0 ? (1 - 0.48 * ezOutExpo(pStrike)) : 1;
+        const mm = drawRichText(g, its.myth, mainCx, mythY, doc ? 54 : 66, maxW, pMyth, 'center', 700, H * 0.20, { baseColor: MUTED, accentColor: MUTED, wordPhysics: false });
+        g.restore();
+        if (pStrike > 0 && mm.width > 30) {
+          const pad = 26;
+          drawHandStrike(g, mainCx - mm.width / 2 - pad, mythY - 6, mainCx + mm.width / 2 + pad, mythY + 8, pStrike, RED, doc ? 8 : 10);
+        }
+        if (pArrow > 0) {
+          const ay1 = mythY + (doc ? 54 : 62), ay2 = doc ? (hasVis ? H * 0.43 : H * 0.50) : H * 0.49;
+          drawArrow(g, mainCx - 24, ay1, mainCx - 66, (ay1 + ay2) / 2, mainCx - 8, ay2, pArrow, RED, 5.5);
+        }
+      }
+
+      if (pTruth > 0) {
+        const truthY = hasMyth ? (doc ? (hasVis ? H * 0.56 : H * 0.64) : H * 0.66) : H * 0.50;
+        g.save();
+        g.translate(mainCx, truthY);
+        g.rotate(-0.016);
+        const mt = drawRichText(g, its.truth || '', 0, 0, doc ? 68 : 80, maxW, pTruth, 'center', 900, H * 0.32, { kineticScale: true, heroRatio: doc ? 1.36 : 1.48, wordPhysics: true });
+        if (mt.width > 40) drawUnderline(g, 0, mt.height / 2 + 22, Math.min(mt.width * 0.62, maxW * 0.65), cl((pTruth - 0.55) / 0.45), TEAL);
+        // nhãn viết tay nhỏ đặt sạch bên trên khối chữ thật (tính theo mt.height để KHÔNG BAO GIỜ đè chữ!)
+        if (hasMyth) {
+          g.save();
+          g.globalAlpha *= ezOutExpo(pTruth);
+          g.translate(-Math.min(mt.width * 0.46, maxW * 0.42), -mt.height / 2 - (doc ? 36 : 38));
+          g.rotate(-0.06);
+          g.font = `700 ${doc ? 32 : 36}px ${F_HAND}`;
+          g.fillStyle = TEAL; g.textAlign = 'left'; g.textBaseline = 'middle';
+          g.fillText('Sự thật là:', 0, 0);
+          g.restore();
+        }
+        g.restore();
+      }
+      if (hasVis) {
+        if (!doc) drawToken(g, its.visual, W * 0.78, H * 0.54, W * 0.30, H * 0.50, cl((lt - 0.20) / 0.48), t, imgs, 64, tokOpts);
+        else drawToken(g, its.visual, W * 0.50, H * 0.80, W * 0.48, H * 0.22, cl((lt - 0.24) / 0.48), t, imgs, 54, tokOpts);
+      }
+      return;
+    }
+
+    // ===== D) ĐỒ THỊ ĐƯỜNG CONG CÂU CHUYỆN (Live Animated Story Curve / Graph) =====
+    if (c.kieu === 'duong_cong') {
+      const gx = doc ? W * 0.13 : W * 0.14;
+      const gy = doc ? H * 0.24 : H * 0.18;
+      const gw = doc ? W * 0.76 : W * 0.72;
+      const gh = doc ? H * 0.46 : H * 0.62;
+      const pAx = cl((lt - 0.04) / 0.34);
+      const pCurve = cl((lt - 0.22) / cl(span * 0.52, 0.75, 1.8));
+      const pNote1 = cl((lt - span * 0.42) / 0.40);
+      const pNote2 = cl((lt - span * 0.66) / 0.42);
+
+      // vẽ lưới ô sổ tay mờ nhạt bên trong đồ thị
+      g.save(); g.strokeStyle = 'rgba(36, 48, 60, 0.06)'; g.lineWidth = 1.6;
+      for (let k = 1; k <= 4; k++) {
+        const y = gy + (gh * k) / 5;
+        g.beginPath(); g.moveTo(gx, y); g.lineTo(gx + gw * ezOutExpo(pAx), y); g.stroke();
+      }
+      g.restore();
+
+      // vẽ 2 trục X, Y vẽ tay có mũi tên
+      drawArrow(g, gx, gy + gh, gx - 4, gy + gh * 0.5, gx, gy - 12, pAx, INK, 4.5);
+      drawArrow(g, gx, gy + gh, gx + gw * 0.5, gy + gh + 4, gx + gw + 14, gy + gh, pAx, INK, 4.5);
+
+      // nhãn trục X / Y bằng font viết tay
+      if (pAx > 0.3) {
+        g.save(); g.globalAlpha *= ezOutExpo((pAx - 0.3) / 0.7);
+        g.font = `700 ${doc ? 30 : 34}px ${F_HAND}`; g.fillStyle = MUTED;
+        g.textAlign = 'left'; g.fillText(its.yLbl || 'Kết quả', gx + 18, gy + 12);
+        g.textAlign = 'right'; g.fillText(its.xLbl || 'Thời gian', gx + gw, gy + gh + 44);
+        g.restore();
+      }
+
+      // hàm đường cong theo loại shape
+      const shape = its.shape || 'thung_lung';
+      const evalY = u => {
+        if (shape === 'tang') return 0.90 - 0.80 * Math.pow(u, 2.2);
+        if (shape === 'giam') return 0.16 + 0.74 * Math.pow(u, 1.55);
+        if (shape === 'song') return 0.78 - 0.62 * u + Math.sin(u * Math.PI * 3.2) * 0.13;
+        if (shape === 'cat_nhau') return 0.88 - 0.78 * Math.pow(u, 2.1);
+        // thung_lung (Valley of Disappointment: đi ngang/chìm nhẹ rồi bứt phá thẳng đứng!)
+        return u < 0.52 ? (0.80 + Math.sin((u / 0.52) * Math.PI) * 0.08 - u * 0.10) : (0.75 - 0.67 * Math.pow((u - 0.52) / 0.48, 1.85));
+      };
+
+      // đường kỳ vọng tuyến tính nét đứt (so sánh ảo tưởng vs thực tế!)
+      if (pAx > 0.5 && (shape === 'thung_lung' || shape === 'cat_nhau' || shape === 'song')) {
+        g.save(); g.strokeStyle = 'rgba(100, 116, 139, 0.42)'; g.lineWidth = 3.2; g.setLineDash([12, 10]);
+        g.beginPath(); g.moveTo(gx + 10, gy + gh * 0.88); g.lineTo(gx + gw * 0.94 * ezOutExpo(pCurve), gy + gh * (0.88 - 0.72 * ezOutExpo(pCurve))); g.stroke();
+        g.restore();
+      }
+
+      // vẽ vùng màu nước dưới đường cong + đường cong chính vẽ tay có chấm sáng chạy đầu nét
+      if (pCurve > 0.01) {
+        const uMax = ezOutExpo(pCurve);
+        const N = 48, endI = Math.max(2, Math.round(N * uMax));
+        const pts = [];
+        for (let i = 0; i <= endI; i++) {
+          const u = Math.min(uMax, i / N);
+          pts.push([gx + 10 + u * (gw - 26), gy + evalY(u) * gh]);
+        }
+        // tô mảng màu nước mềm bên dưới đường cong
+        g.save();
+        const fillG = g.createLinearGradient(0, gy, 0, gy + gh);
+        fillG.addColorStop(0, shape === 'giam' ? 'rgba(230, 84, 79, 0.20)' : 'rgba(46, 155, 136, 0.20)');
+        fillG.addColorStop(1, 'rgba(251, 248, 240, 0)');
+        g.fillStyle = fillG;
+        g.beginPath();
+        g.moveTo(pts[0][0], gy + gh);
+        for (const [x, y] of pts) g.lineTo(x, y);
+        g.lineTo(pts[pts.length - 1][0], gy + gh);
+        g.closePath(); g.fill();
+        g.restore();
+
+        // nét đường cong sống
+        g.save();
+        g.strokeStyle = shape === 'giam' ? RED : TEAL;
+        g.lineWidth = doc ? 7.5 : 8.5; g.lineCap = 'round'; g.lineJoin = 'round';
+        g.beginPath();
+        pts.forEach(([x, y], i) => { i === 0 ? g.moveTo(x, y) : g.lineTo(x + jn(0.9), y + jn(0.9)); });
+        g.stroke();
+        // chấm đầu nét phát sáng san hô
+        const tip = pts[pts.length - 1];
+        g.fillStyle = 'rgba(230, 84, 79, 0.22)'; g.beginPath(); g.arc(tip[0], tip[1], 22, 0, Math.PI * 2); g.fill();
+        g.fillStyle = RED; g.beginPath(); g.arc(tip[0], tip[1], 10, 0, Math.PI * 2); g.fill();
+        g.restore();
+      }
+
+      // 2 chú thích bật lên đúng điểm ngoặt & đỉnh
+      if (its.midLbl && pNote1 > 0) {
+        const mx = gx + gw * (doc ? 0.48 : 0.42), my = gy + evalY(0.42) * gh + (doc ? 104 : 74);
+        drawRichText(g, its.midLbl, mx, my, doc ? 38 : 42, gw * 0.54, pNote1, 'center', 800, 120, { kineticScale: true, heroRatio: 1.24 });
+      }
+      if (its.endLbl && pNote2 > 0) {
+        const ex = doc ? W * 0.50 : gx + gw * 0.72;
+        const ey = doc ? gy + gh + 150 : gy + Math.max(52, evalY(0.92) * gh - 12);
+        drawRichText(g, its.endLbl, ex, ey, doc ? 50 : 50, doc ? W * 0.80 : gw * 0.46, pNote2, doc ? 'center' : 'right', 850, 160, { kineticScale: true, heroRatio: 1.32 });
+      }
+      return;
+    }
+
+    // ===== E) CÂN BẬP BÊNH CƠ HỌC ĐỘNG (Dynamic Tipping Seesaw Scale) =====
+    if (c.kieu === 'can_nghieng') {
+      const pivX = W * 0.50, pivY = doc ? H * 0.64 : H * 0.66;
+      const beamHalf = doc ? W * 0.34 : W * 0.34;
+      const pBase = cl((lt - 0.04) / 0.38);
+      const pTilt = cl((lt - span * 0.30) / 0.65);
+      // góc nghiêng động: ban đầu thăng bằng 0°, sau đó nghiêng có đàn hồi về bên thắng (+11.5°)
+      const rightWins = its.left.tag !== 'dung' && its.left.tag !== 'nang';
+      const targetAng = (rightWins ? 1 : -1) * 0.195;
+      const ang = targetAng * ezOutBack(pTilt, 1.35);
+
+      // vẽ trụ tam giác ở tâm
+      if (pBase > 0) {
+        const s = ezOutExpo(pBase);
+        const triH = doc ? 110 : 120, triW = doc ? 130 : 148;
+        g.save();
+        g.fillStyle = 'rgba(76, 114, 196, 0.16)';
+        g.strokeStyle = INK; g.lineWidth = 4.5; g.lineJoin = 'round';
+        g.beginPath();
+        g.moveTo(pivX, pivY);
+        g.lineTo(pivX - (triW / 2) * s, pivY + triH * s);
+        g.lineTo(pivX + (triW / 2) * s, pivY + triH * s);
+        g.closePath(); g.fill(); g.stroke();
+        drawHandLine(g, pivX - triW * 0.9, pivY + triH, pivX + triW * 0.9, pivY + triH, pBase, 'rgba(36,48,60,0.28)', 4);
+        g.restore();
+      }
+
+      // thanh đòn bẩy gỗ/mực xoay theo góc nghiêng
+      g.save();
+      g.translate(pivX, pivY);
+      g.rotate(ang);
+      g.fillStyle = '#E8D5B5'; g.strokeStyle = INK; g.lineWidth = 4.2;
+      g.beginPath(); g.roundRect(-beamHalf, -11, beamHalf * 2, 22, 10); g.fill(); g.stroke();
+      // chốt tròn vàng ở tâm
+      g.fillStyle = GOLD; g.beginPath(); g.arc(0, 0, 14, 0, Math.PI * 2); g.fill(); g.stroke();
+      g.restore();
+
+      // tính tọa độ 2 đầu đĩa cân theo góc nghiêng thực tế
+      const drawPan = (side, dir, prog, isHeavy) => {
+        if (prog <= 0) return;
+        const px = pivX + Math.cos(ang) * (dir * beamHalf * 0.84);
+        const py = pivY + Math.sin(ang) * (dir * beamHalf * 0.84);
+        const boxW = doc ? W * 0.40 : W * 0.30;
+        const boxH = doc ? H * 0.24 : H * 0.34;
+        if (isHeavy) drawWashBlob(g, px, py - boxH * 0.52, boxW * 0.56, boxH * 0.55, 'rgba(46, 155, 136, 0.14)');
+        else drawWashBlob(g, px, py - boxH * 0.52, boxW * 0.48, boxH * 0.46, 'rgba(230, 84, 79, 0.08)');
+        if (side.visual) {
+          const lx = doc ? cl(px, W * 0.25, W * 0.75) : px;
+          drawToken(g, side.visual, px, py - boxH * 0.50, boxW * 0.78, boxH * 0.66, prog, t, imgs, 54, tokOpts);
+          if (side.text) {
+            drawRichText(g, side.text, lx, py - boxH * 1.00, doc ? 36 : 44, doc ? W * 0.40 : boxW * 1.02, cl((prog - 0.15) / 0.85), 'center', 800, 130, { kineticScale: true, heroRatio: 1.22 });
+          }
+        } else {
+          const lx = doc ? cl(px, W * 0.25, W * 0.75) : px;
+          drawRichText(g, side.text || '', lx, py - boxH * 0.55, doc ? 42 : 52, doc ? W * 0.40 : boxW * 0.98, prog, 'center', 850, boxH * 0.85, { kineticScale: true, heroRatio: 1.28 });
+        }
+      };
+      drawPan(its.left, -1, cl((lt - 0.10) / 0.45), !rightWins);
+      drawPan(its.right, 1, cl((lt - span * 0.24) / 0.48), rightWins);
+      return;
+    }
+
+    // ===== F) MẶT CẮT TẦNG ẨN 10% NỔI / 90% CHÌM (Waterline Cross-Section) =====
+    if (c.kieu === 'tang_an') {
+      const waterY = doc ? H * 0.34 : H * 0.35;
+      const pTop = cl((lt - 0.05) / 0.45);
+      const pWave = cl((lt - 0.16) / 0.46);
+      const deep = its.deep || [];
+      const beats = c.beats || deep.map((_, k) => span * (0.28 + k * (0.58 / Math.max(1, deep.length))));
+
+      // tầng nước màu nước ngọc lam mềm phía dưới mặt nước
+      g.save();
+      g.globalAlpha *= ezOutExpo(pWave);
+      const seaG = g.createLinearGradient(0, waterY, 0, H * 1.1);
+      seaG.addColorStop(0, 'rgba(46, 155, 136, 0.14)');
+      seaG.addColorStop(0.55, 'rgba(76, 114, 196, 0.13)');
+      seaG.addColorStop(1, 'rgba(36, 48, 60, 0.14)');
+      g.fillStyle = seaG;
+      g.beginPath();
+      g.moveTo(-W * 0.1, H * 1.12);
+      for (let x = -W * 0.1; x <= W * 1.1; x += 28) {
+        const wy = waterY + Math.sin(x * 0.015 + t * 2.2) * 8;
+        g.lineTo(x, wy);
+      }
+      g.lineTo(W * 1.1, H * 1.12);
+      g.closePath(); g.fill();
+      // nét sóng vẽ tay mặt nước
+      g.strokeStyle = TEAL; g.lineWidth = 4.6; g.lineCap = 'round';
+      g.beginPath();
+      for (let x = -W * 0.05; x <= W * 1.05 * ezOutExpo(pWave); x += 22) {
+        const wy = waterY + Math.sin(x * 0.015 + t * 2.2) * 8 + jn(0.9);
+        x <= -W * 0.04 ? g.moveTo(x, wy) : g.lineTo(x, wy);
+      }
+      g.stroke();
+      g.restore();
+
+      // phần nổi (10%): nhỏ gọn, thoáng phía trên mặt nước
+      const top = its.top || {};
+      if (top.visual && top.text) {
+        const vx = doc ? W * 0.27 : W * 0.34, tx = doc ? W * 0.42 : W * 0.44;
+        drawToken(g, top.visual, vx, waterY * 0.54, doc ? W * 0.26 : W * 0.16, waterY * 0.72, pTop, t, imgs, 48, tokOpts);
+        drawRichText(g, top.text, tx, waterY * 0.55, doc ? 44 : 52, doc ? W * 0.50 : W * 0.46, pTop, 'left', 800, waterY * 0.72, { kineticScale: true, heroRatio: 1.32 });
+      } else if (top.visual) {
+        drawToken(g, top.visual, W * 0.50, waterY * 0.54, doc ? W * 0.40 : W * 0.24, waterY * 0.78, pTop, t, imgs, 54, tokOpts);
+      } else {
+        drawRichText(g, top.text || '', W * 0.50, waterY * 0.54, doc ? 50 : 58, W * 0.80, pTop, 'center', 850, waterY * 0.72, { kineticScale: true, heroRatio: 1.36 });
+      }
+
+      // nhãn viết tay góc trái mặt nước
+      g.save(); g.globalAlpha *= ezOutExpo(pWave);
+      g.font = `700 ${doc ? 28 : 30}px ${F_HAND}`; g.fillStyle = TEAL; g.textAlign = 'left';
+      g.fillText('Phần chìm bên dưới ↓', doc ? W * 0.08 : W * 0.09, waterY + 46);
+      g.restore();
+
+      // các tầng ẩn (90%) bên dưới mặt nước bật sáng lần lượt
+      const areaTop = waterY + 84, areaH = H * 0.90 - areaTop;
+      const n = Math.max(1, deep.length);
+      const rowH = areaH / n;
+      deep.forEach((line, k) => {
+        const at = beats[k] ?? (span * (0.28 + k * (0.58 / n)));
+        const pk = cl((lt - at) / 0.44);
+        if (pk <= 0) return;
+        const ry = areaTop + rowH * (k + 0.5);
+        const lx = doc ? W * 0.14 : W * 0.18;
+        // chấm tròn chiều sâu + nét nối
+        g.save();
+        g.globalAlpha *= ezOutExpo(pk);
+        g.fillStyle = k === n - 1 ? RED : BLUE;
+        g.beginPath(); g.arc(lx, ry, 11 * ezOutBack(pk), 0, Math.PI * 2); g.fill();
+        if (k < n - 1) drawHandLine(g, lx, ry + 16, lx, ry + rowH - 16, pk, 'rgba(76, 114, 196, 0.35)', 3.0);
+        g.restore();
+        drawRichText(g, line, lx + 34, ry, doc ? 46 : 54, doc ? W * 0.72 : W * 0.68, pk, 'left', 800, rowH * 0.84, { kineticScale: true, heroRatio: 1.24 });
+      });
+      return;
+    }
+
+    // ===== G) HÀNH TRÌNH ĐƯỜNG UỐN LƯỢN CHỮ S (Winding S-Path Camera Journey) =====
+    if (c.kieu === 'hanh_trinh') {
+      const stops = its.stops || [], n = Math.max(1, stops.length);
+      const beats = c.beats || stops.map((_, k) => 0.08 + k * (span * 0.72 / n));
+      // tạo tọa độ các cột mốc dọc đường chữ S (ngang trên 16:9, dọc ziczac trên 9:16)
+      const pts = stops.map((_, k) => {
+        const u = n === 1 ? 0.5 : k / (n - 1);
+        if (!doc) {
+          const x = W * (0.16 + u * 0.68);
+          const y = H * (0.50 + (k % 2 === 0 ? -0.15 : 0.15));
+          return { x, y };
+        }
+        const x = W * (k % 2 === 0 ? 0.30 : 0.70);
+        const y = H * (0.18 + u * 0.64);
+        return { x, y };
+      });
+      // vẽ đường nét đứt uốn lượn nối giữa các chặng
+      for (let k = 1; k < pts.length; k++) {
+        const pSeg = cl((lt - (beats[k] - 0.24)) / 0.42);
+        if (pSeg <= 0) continue;
+        const a = pts[k - 1], b = pts[k];
+        const cx = (a.x + b.x) / 2 + (doc ? (k % 2 === 0 ? -70 : 70) : 0);
+        const cy = (a.y + b.y) / 2 + (doc ? 0 : (k % 2 === 0 ? 75 : -75));
+        g.save();
+        g.strokeStyle = 'rgba(76, 114, 196, 0.55)'; g.lineWidth = 5.5; g.lineCap = 'round'; g.setLineDash([14, 12]);
+        const steps = Math.max(4, Math.round(24 * ezOutExpo(pSeg)));
+        g.beginPath();
+        for (let i = 0; i <= steps; i++) {
+          const uu = (i / 24) * ezOutExpo(pSeg);
+          const x = (1 - uu) * (1 - uu) * a.x + 2 * (1 - uu) * uu * cx + uu * uu * b.x;
+          const y = (1 - uu) * (1 - uu) * a.y + 2 * (1 - uu) * uu * cy + uu * uu * b.y;
+          i === 0 ? g.moveTo(x, y) : g.lineTo(x, y);
+        }
+        g.stroke();
+        g.restore();
+      }
+      // vẽ ghim cột mốc + đồ vật + nhãn tại từng điểm dừng
+      stops.forEach((st, k) => {
+        const pk = cl((lt - beats[k]) / 0.46);
+        if (pk <= 0) return;
+        const pt = pts[k];
+        const isLast = k === n - 1;
+        const col = isLast ? RED : (k % 2 === 0 ? TEAL : BLUE);
+        const pop = ezOutBack(pk, 1.4);
+        // chấm ghim đánh số 01, 02...
+        g.save();
+        g.translate(pt.x, pt.y);
+        g.scale(pop, pop);
+        g.fillStyle = col; g.beginPath(); g.arc(0, 0, 24, 0, Math.PI * 2); g.fill();
+        g.font = `900 22px ${F_BOLD}`; g.fillStyle = '#FFFFFF'; g.textAlign = 'center'; g.textBaseline = 'middle';
+        g.fillText(String(k + 1), 0, 1);
+        g.restore();
+
+        // đặt đồ vật & chữ lệch khỏi tâm ghim để không đè lên đường nối hay đè nhau
+        if (!doc) {
+          const above = k % 2 === 0;
+          const offY = above ? -155 : 155;
+          if (st.visual) {
+            drawToken(g, st.visual, pt.x, pt.y + (above ? -150 : 142), W * 0.18, H * 0.23, pk, t, imgs, 44, tokOpts);
+            if (st.text) drawRichText(g, st.text, pt.x, pt.y + (above ? 86 : -86), 38, W * 0.26, pk, 'center', 800, 110, { kineticScale: true, heroRatio: 1.20 });
+          } else {
+            drawRichText(g, st.text || '', pt.x, pt.y + offY * 0.72, 44, W * 0.28, pk, 'center', 800, 150, { kineticScale: true, heroRatio: 1.24 });
+          }
+        } else {
+          const onLeft = k % 2 === 0;
+          const tx = onLeft ? W * 0.64 : W * 0.36;
+          if (st.visual) {
+            drawToken(g, st.visual, tx, pt.y - 68, W * 0.32, H * 0.115, pk, t, imgs, 40, tokOpts);
+            if (st.text) drawRichText(g, st.text, tx, pt.y + 82, 36, W * 0.44, pk, 'center', 800, 100, { kineticScale: true, heroRatio: 1.18 });
+          } else {
+            drawRichText(g, st.text || '', tx, pt.y, 44, W * 0.46, pk, 'center', 800, 140, { kineticScale: true, heroRatio: 1.24 });
+          }
+        }
+      });
+      return;
+    }
+
+    // ===== H) TRUYỆN TRANH / CẮT DÁN GIẤY NOTE WASHI (Editorial Scrapbook Collage — 2–4 ô bật nối tiếp) =====
+    if (c.kieu === 'truyen_tranh') {
+      const panels = its.panels || [], n = Math.max(1, panels.length);
+      const beats = c.beats || panels.map((_, k) => 0.06 + k * (span * 0.72 / n));
+      const tilts = [-0.032, 0.026, -0.022, 0.030];
+      const tapes = ['rgba(232, 179, 57, 0.64)', 'rgba(46, 155, 136, 0.54)', 'rgba(230, 84, 79, 0.54)', 'rgba(76, 114, 196, 0.52)'];
+      const tints = ['#FFFDF7', '#FFF9EC', '#F4FBF8', '#FFF5F3'];
+
+      panels.forEach((pn, k) => {
+        const pk = cl((lt - beats[k]) / 0.46);
+        if (pk <= 0) return;
+        let cx, cy, pw, ph;
+        if (!doc) {
+          if (n <= 3) {
+            pw = W * (n === 2 ? 0.36 : 0.255); ph = H * 0.64;
+            cx = n === 1 ? W * 0.5 : (n === 2 ? W * (0.29 + k * 0.42) : W * (0.20 + k * 0.30));
+            cy = H * 0.52 + (k % 2 === 0 ? -14 : 16);
+          } else {
+            pw = W * 0.38; ph = H * 0.36;
+            cx = (k % 2 === 0 ? W * 0.28 : W * 0.72);
+            cy = (k < 2 ? H * 0.30 : H * 0.71);
+          }
+        } else {
+          if (n <= 3) {
+            pw = W * 0.78; ph = H * (n === 2 ? 0.36 : 0.25);
+            cx = W * 0.50 + (k % 2 === 0 ? -14 : 14);
+            cy = H * (n === 2 ? (0.30 + k * 0.40) : (0.20 + k * 0.30));
+          } else {
+            pw = W * 0.42; ph = H * 0.34;
+            cx = k % 2 === 0 ? W * 0.27 : W * 0.73;
+            cy = k < 2 ? H * 0.30 : H * 0.69;
+          }
+        }
+        const pop = ezOutBack(pk, 1.3);
+        g.save();
+        g.globalAlpha *= cl(pk * 2.6);
+        g.translate(cx, cy + (1 - ezOutExpo(pk)) * 42);
+        g.rotate(tilts[k % tilts.length]);
+        g.scale(0.84 + 0.16 * pop, 0.84 + 0.16 * pop);
+        // tờ giấy note thủ công có bóng nhẹ + viền nét mực
+        g.save();
+        g.shadowColor = 'rgba(36, 48, 60, 0.13)'; g.shadowBlur = 22; g.shadowOffsetY = 9;
+        g.fillStyle = tints[k % tints.length];
+        g.beginPath(); g.roundRect(-pw / 2, -ph / 2, pw, ph, 10); g.fill();
+        g.restore();
+        g.strokeStyle = 'rgba(36, 48, 60, 0.30)'; g.lineWidth = 2.6;
+        g.beginPath(); g.roundRect(-pw / 2, -ph / 2, pw, ph, 10); g.stroke();
+        // dải băng dính washi màu dán trên đỉnh giấy note
+        drawWashiTape(g, 0, -ph / 2 + 2, Math.min(130, pw * 0.36), 28, (k % 2 === 0 ? -0.07 : 0.06), tapes[k % tapes.length]);
+        // số thứ tự ô truyện tranh
+        g.font = `700 24px ${F_HAND}`; g.fillStyle = MUTED; g.textAlign = 'left'; g.textBaseline = 'top';
+        g.fillText(`0${k + 1}`, -pw / 2 + 18, -ph / 2 + 16);
+
+        if (pn.visual && pn.text) {
+          if (doc && n <= 3) {
+            drawToken(g, pn.visual, -pw * 0.25, 4, pw * 0.40, ph * 0.78, pk, t, imgs, 44, tokOpts);
+            drawRichText(g, pn.text, pw * 0.02, 4, 42, pw * 0.44, cl((pk - 0.12) / 0.88), 'left', 800, ph * 0.76, { kineticScale: true, heroRatio: 1.22 });
+          } else {
+            drawToken(g, pn.visual, 0, -ph * 0.12, pw * 0.76, ph * 0.56, pk, t, imgs, 44, tokOpts);
+            drawRichText(g, pn.text, 0, ph * 0.30, doc ? 36 : 40, pw * 0.86, cl((pk - 0.12) / 0.88), 'center', 800, ph * 0.28, { kineticScale: true, heroRatio: 1.20 });
+          }
+        } else if (pn.visual) {
+          drawToken(g, pn.visual, 0, 4, pw * 0.78, ph * 0.78, pk, t, imgs, 48, tokOpts);
+        } else {
+          drawRichText(g, pn.text || '', 0, 4, doc ? 44 : 46, pw * 0.84, pk, 'center', 850, ph * 0.76, { kineticScale: true, heroRatio: 1.28 });
+        }
+        g.restore();
+      });
+      return;
+    }
+
+    // ===== I) VÒNG TRÒN TỈ LỆ MÀU NƯỚC (Hand-Drawn Progress Ring) =====
+    if (c.kieu === 'ty_le') {
+      const pRing = cl((lt - 0.06) / cl(span * 0.55, 0.75, 1.6));
+      const pTxt = cl((lt - 0.24) / cl(span * 0.42, 0.55, 1.4));
+      const ringCol = its.pct >= 70 ? TEAL : RED;
+      if (!doc) {
+        const rx = W * 0.30, ry = H * 0.50, r = Math.min(W, H) * 0.21;
+        drawWashBlob(g, rx, ry, r * 1.45, r * 1.35, 'rgba(232, 179, 57, 0.13)');
+        drawProgressRing(g, rx, ry, r, its.pct || 80, pRing, ringCol);
+        drawSparkles(g, rx, ry, r * 1.28, r * 1.28, cl((pRing - 0.72) / 0.28), GOLD);
+        if (pTxt > 0) {
+          const m = drawRichText(g, its.headline || '', W * 0.52, its.sub ? H * 0.43 : H * 0.50, 72, W * 0.41, pTxt, 'left', 850, H * 0.48, { kineticScale: true, heroRatio: 1.44, wordPhysics: true });
+          if (its.sub) drawRichText(g, its.sub, W * 0.52, H * 0.43 + m.height / 2 + 54, 44, W * 0.40, cl((pTxt - 0.35) / 0.65), 'left', 700, H * 0.20, { baseColor: MUTED });
+        }
+      } else {
+        const rx = W * 0.50, ry = H * 0.36, r = W * 0.24;
+        drawWashBlob(g, rx, ry, r * 1.45, r * 1.35, 'rgba(232, 179, 57, 0.13)');
+        drawProgressRing(g, rx, ry, r, its.pct || 80, pRing, ringCol);
+        drawSparkles(g, rx, ry, r * 1.28, r * 1.28, cl((pRing - 0.72) / 0.28), GOLD);
+        if (pTxt > 0) {
+          const m = drawRichText(g, its.headline || '', W * 0.50, H * 0.66, 62, W * 0.80, pTxt, 'center', 850, H * 0.24, { kineticScale: true, heroRatio: 1.36, wordPhysics: true });
+          if (its.sub) drawRichText(g, its.sub, W * 0.50, H * 0.66 + m.height / 2 + 48, 42, W * 0.78, cl((pTxt - 0.35) / 0.65), 'center', 700, H * 0.14, { baseColor: MUTED });
         }
       }
       return;
@@ -2008,7 +2747,7 @@ function renderScene(g, c, t, W, H, imgs, opts = {}) {
   } finally {
     g.restore();
     // LỚP 3 — Tiền cảnh Parallax 1.38× (hạt bụi giấy tinh tế + nhãn biên xoay dọc)
-    drawForegroundLayer(g, c, t, W, H, isDark, camDx, camDy);
+    drawForegroundLayer(g, c, t, W, H, camDx, camDy);
   }
 }
 
@@ -2031,13 +2770,13 @@ function drawSub(g, tl, t, W, H) {
   g.restore();
 }
 
-// ---------------- vẽ khung hình hoàn chỉnh: Chuyển cảnh liên kết (Match-Morph / Wipe Đảo cực / Whip-Pan / Zoom-Through) ----------------
+// ---------------- vẽ khung hình hoàn chỉnh: Chuyển cảnh liên kết 100% sáng ấm (Match-Morph / Quét giấy / Whip-Pan / Zoom) ----------------
 function draw(ctx, tl, t, opts = {}) {
   const W = ctx.canvas.width, H = ctx.canvas.height;
   _g = ctx; _boil = Math.floor(t * 6); _seed = (_boil * 2654435761 + 17) >>> 0;
   ctx.setTransform(1, 0, 0, 1, 0, 0);
   if (!tl || !tl.canh.length) {
-    ctx.drawImage(getPaper(W, H, false), -BG_BLEED, -BG_BLEED);
+    ctx.drawImage(getPaper(W, H), -BG_BLEED, -BG_BLEED);
     return;
   }
 
@@ -2049,31 +2788,29 @@ function draw(ctx, tl, t, opts = {}) {
 
   if (idx > 0 && into < TRANS) {
     const prev = tl.canh[idx - 1];
-    const pDark = isDarkScene(prev), cDark = isDarkScene(c);
     const u = ezOutExpo(into / TRANS);
     const uMorph = ezInOutCubic(into / TRANS);
 
-    // A) Nếu 2 cảnh kề nhau dùng chung 1 đồ vật và cùng nền -> Giữ vật mỏ neo (Anchor Match-Morph)!
-    const a1 = pDark === cDark ? getSceneAnchor(prev, W, H) : null;
-    const a2 = pDark === cDark ? getSceneAnchor(c, W, H) : null;
+    // A) Nếu 2 cảnh kề nhau dùng chung 1 đồ vật -> Giữ vật mỏ neo (Anchor Match-Morph)!
+    const a1 = getSceneAnchor(prev, W, H);
+    const a2 = getSceneAnchor(c, W, H);
     if (a1 && a2 && a1.id === a2.id) {
-      drawBackdropLayer(ctx, c, W, H, cDark, (1 - u) * 32, 0, u * 0.2);
+      drawBackdropLayer(ctx, c, W, H, (1 - u) * 32, 0, u * 0.2);
       ctx.save(); ctx.globalAlpha = 1 - u; ctx.translate(-38 * u, 0);
       renderScene(ctx, prev, prev.t1 - 0.02, W, H, opts.imgs, { skipBackdrop: true, skipId: a1.id });
       ctx.restore();
       ctx.save(); ctx.globalAlpha = u; ctx.translate(38 * (1 - u), 0);
       renderScene(ctx, c, t, W, H, opts.imgs, { skipBackdrop: true, skipId: a2.id });
       ctx.restore();
-      // vật mỏ neo trượt + phóng mượt từ vị trí cũ sang vị trí mới!
       const mx = a1.cx + (a2.cx - a1.cx) * uMorph;
       const my = a1.cy + (a2.cy - a1.cy) * uMorph;
       const mw = a1.bw + (a2.bw - a1.bw) * uMorph;
       const mh = a1.bh + (a2.bh - a1.bh) * uMorph;
-      drawToken(ctx, a2.tk, mx, my, mw, mh, 1, t, opts.imgs, 64, { onDark: cDark });
-    } else if (pDark !== cDark) {
-      // B) Đổi cực Sáng <-> Tối: Quét màn chéo biên tập (Editorial Slanted Color Wipe) kèm mép san hô/vàng!
+      drawToken(ctx, a2.tk, mx, my, mw, mh, 1, t, opts.imgs, 64);
+    } else if (c.kieu === 'tranh' || c.kieu === 'gach_sua') {
+      // B) Quét lật trang giấy ấm kèm dải highlight vàng/san hô (cho cảnh tranh toàn cảnh & gạch sửa)
       renderScene(ctx, prev, prev.t1 - 0.02, W, H, opts.imgs);
-      const slant = W * 0.10;
+      const slant = W * 0.09;
       const edgeX = -slant + (W + slant * 2) * u;
       ctx.save();
       ctx.beginPath();
@@ -2085,10 +2822,9 @@ function draw(ctx, tl, t, opts = {}) {
       ctx.clip();
       renderScene(ctx, c, t, W, H, opts.imgs);
       ctx.restore();
-      // dải mép sáng san hô / vàng chạy theo lưỡi quét
       ctx.save();
-      ctx.strokeStyle = cDark ? DARK_RED : GOLD;
-      ctx.lineWidth = 11;
+      ctx.strokeStyle = c.kieu === 'gach_sua' ? RED : GOLD;
+      ctx.lineWidth = 10;
       ctx.beginPath();
       ctx.moveTo(edgeX + slant * 0.5, -10);
       ctx.lineTo(edgeX - slant * 0.5, H + 10);
@@ -2099,10 +2835,9 @@ function draw(ctx, tl, t, opts = {}) {
       const mode = idx % 3;
       const panShift = (1 - u) * (mode === 0 ? 54 : 0);
       const panShiftY = (1 - u) * (mode === 1 ? 42 : 0);
-      drawBackdropLayer(ctx, c, W, H, cDark, panShift, panShiftY, u * 0.15);
+      drawBackdropLayer(ctx, c, W, H, panShift, panShiftY, u * 0.15);
 
       if (mode === 0) {
-        // Whip-Pan ngang trên cùng nền giấy liên tục
         const dist = (W > H ? W * 0.22 : W * 0.30) * (idx % 2 === 0 ? 1 : -1);
         ctx.save(); ctx.globalAlpha = cl(1 - u * 1.15); ctx.translate(-dist * u, 0);
         renderScene(ctx, prev, prev.t1 - 0.02, W, H, opts.imgs, { skipBackdrop: true });
@@ -2111,7 +2846,6 @@ function draw(ctx, tl, t, opts = {}) {
         renderScene(ctx, c, t, W, H, opts.imgs, { skipBackdrop: true });
         ctx.restore();
       } else if (mode === 1) {
-        // Whip-Pan dọc kéo xuống tờ ghi chú kế tiếp
         const distY = H * 0.18;
         ctx.save(); ctx.globalAlpha = cl(1 - u * 1.15); ctx.translate(0, -distY * u);
         renderScene(ctx, prev, prev.t1 - 0.02, W, H, opts.imgs, { skipBackdrop: true });
@@ -2120,7 +2854,6 @@ function draw(ctx, tl, t, opts = {}) {
         renderScene(ctx, c, t, W, H, opts.imgs, { skipBackdrop: true });
         ctx.restore();
       } else {
-        // Zoom-Through mượt
         ctx.save(); ctx.globalAlpha = cl(1 - u * 1.2);
         const s1 = 1 + 0.11 * u;
         ctx.translate(W * 0.5, H * 0.5); ctx.scale(s1, s1); ctx.translate(-W * 0.5, -H * 0.5);
@@ -2149,8 +2882,13 @@ function findHeroObject(tl, imgs) {
     const picks = [];
     for (const c of tl.canh) {
       const it = c.items || {};
-      if (c.kieu === 'toa_tron' && it.center && it.center.loai === 'anh') picks.push(it.center.id);
+      if (c.kieu === 'tranh' && it.art && it.art.loai === 'anh') picks.push(it.art.id);
+      else if (c.kieu === 'toa_tron' && it.center && it.center.loai === 'anh') picks.push(it.center.id);
       else if (c.kieu === 'don' && it.fx !== 'dau_x' && it.list && it.list[0] && it.list[0].loai === 'anh') picks.push(it.list[0].id);
+      else if (c.kieu === 'hanh_trinh' && it.stops && it.stops.length) {
+        const last = it.stops[it.stops.length - 1];
+        if (last && last.visual && last.visual.loai === 'anh') picks.push(last.visual.id);
+      } else if (c.kieu === 'truyen_tranh' && it.panels && it.panels[0] && it.panels[0].visual) picks.push(it.panels[0].visual.id);
       else if (c.kieu === 'quy_trinh' && it.rows && it.rows[0]) {
         const last = it.rows[0][it.rows[0].length - 1];
         if (last && last.loai === 'anh') picks.push(last.id);
@@ -2170,12 +2908,26 @@ function bia(ctx, tl, opts = {}) {
   const W = ctx.canvas.width, H = ctx.canvas.height;
   _g = ctx; _boil = 1; _seed = 77;
   ctx.setTransform(1, 0, 0, 1, 0, 0);
-  ctx.drawImage(getPaper(W, H, false), -BG_BLEED, -BG_BLEED);
+  ctx.drawImage(getPaper(W, H), -BG_BLEED, -BG_BLEED);
   const doc = H > W;
   const title = (tl && tl.kb && tl.kb.ten) || 'Sổ Tay Vẽ Tay';
   const hero = findHeroObject(tl, opts.imgs);
+  const isHeroScene = !!(hero && ((tl && tl.kb && tl.kb.anhTranh && tl.kb.anhTranh[hero.id]) || isFullSceneId(hero.id)));
 
   const styledTitle = /\*|==/.test(title) ? title : title.replace(/^(\S+(?:\s+\S+)?)/, '*$1*');
+  if (isHeroScene && opts.imgs && opts.imgs[hero.id]) {
+    drawFullSceneArt(ctx, opts.imgs[hero.id], W * 0.50, doc ? H * 0.42 : H * 0.50, W * 0.96, doc ? H * 0.56 : H * 0.94, 1, 0.5, 1);
+    const cy = doc ? H * 0.77 : H * 0.72;
+    ctx.save();
+    const cld = ctx.createRadialGradient(W * 0.5, cy, 40, W * 0.5, cy, W * 0.46);
+    cld.addColorStop(0, 'rgba(251, 248, 240, 0.94)'); cld.addColorStop(0.7, 'rgba(251, 248, 240, 0.80)'); cld.addColorStop(1, 'rgba(251, 248, 240, 0)');
+    ctx.fillStyle = cld; ctx.beginPath(); ctx.ellipse(W * 0.5, cy, W * 0.46, H * 0.22, 0, 0, Math.PI * 2); ctx.fill();
+    ctx.restore();
+    const m = drawRichText(ctx, styledTitle, W * 0.50, cy, doc ? 76 : 92, W * 0.82, 1, 'center', 900, H * 0.30, { kineticScale: true, heroRatio: 1.38, wordPhysics: false });
+    drawUnderline(ctx, W * 0.50, cy + m.height / 2 + 24, Math.min(m.width * 0.55, W * 0.40), 1, RED);
+    return;
+  }
+
   if (!doc) {
     if (hero) {
       drawWashBlob(ctx, W * 0.25, H * 0.52, W * 0.21, H * 0.34, 'rgba(232, 179, 57, 0.16)');
@@ -2205,13 +2957,13 @@ const tuDien = () => ({
   nhom: OBJECT_GROUPS,
   nhan_vi: OBJECT_VI,
   mo_ta: { ...OBJECT_DESCS },
-  bo_cuc: ['tiêu đề', 'đơn', 'so sánh', 'quy trình', 'tỏa tròn', 'danh sách', 'đảo cực'],
+  bo_cuc: ['tranh', 'lồng chữ', 'gạch sửa', 'đường cong', 'cân nghiêng', 'tầng ẩn', 'hành trình', 'truyện tranh', 'tỉ lệ', 'tiêu đề', 'đơn', 'so sánh', 'danh sách'],
   nguoi: [],
   icon: [...OBJECTS],
 });
 
 window.GC = {
-  parse, build, draw, bia, loiCua, tuDien,
+  parse, build, draw, bia, loiCua, tuDien, isFullSceneId,
   OBJECTS, OBJECT_DESCS, OBJECT_META, OBJECT_VI, OBJECT_GROUPS,
   matteWhiteCanvas, cropAlphaCanvas,
   POSES: new Set(),

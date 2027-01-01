@@ -102,18 +102,18 @@
 <div id="app" class="hide">
 <header>
   <b>Sổ tay vẽ tay</b>
-  <small>Kinetic Typography · 3 lớp Parallax · Đảo cực & Silence Drop · 7 bố cục chuẩn</small>
+  <small>Gemini Nano Banana · 9 hình thái sáng tạo không lặp · 100% giấy sáng ấm</small>
 </header>
 <main>
   <div class="grid">
     <!-- BƯỚC 1 -->
     <div class="card">
-      <h2><span>1</span>Lấy câu lệnh viết kịch bản</h2>
-      <p class="muted">Nhập chủ đề, chọn chế độ tạo hình (mặc định <b>Sáng tạo tự do — không kèm danh sách kho</b> để AI tự nghĩ đồ vật mới sát 100% nội dung), rồi chép câu lệnh dán vào ChatGPT / Gemini.</p>
+      <h2><span>1</span>Tạo kịch bản đa hình thái</h2>
+      <p class="muted">Nhập chủ đề rồi bấm <b>🎬 Gemini tự viết & đạo diễn</b> ngay trong web — AI sẽ tự biến hóa <b>tranh toàn cảnh, chữ lồng hình, gạch sửa tay, đồ thị, cân bập bênh, hành trình, giấy note</b> không lặp bố cục (100% sáng ấm).</p>
       <label>Chủ đề video</label>
-      <input type="text" id="topic" placeholder="VD: Thiên tài còn phải nỗ lực, tại sao bạn lại bỏ cuộc?">
+      <input type="text" id="topic" placeholder="VD: Học như kẻ ngốc và ước mơ như thiên tài">
       <label>Ý tưởng hoặc dàn ý riêng (không bắt buộc)</label>
-      <textarea id="idea" placeholder="VD: Ẩn dụ tảng băng trôi, quy tắc 1% mỗi ngày, so sánh bỏ cuộc sớm và bền bỉ mài giũa..."></textarea>
+      <textarea id="idea" placeholder="VD: Gạch bỏ định kiến sợ mất mặt, đường cong thung lũng nản lòng, mặt cắt 10% nổi / 90% nỗ lực thầm lặng..."></textarea>
       <label>Độ dài mục tiêu</label>
       <div class="row" id="lens">
         <button class="chip" data-s="60">1 phút</button>
@@ -121,16 +121,16 @@
         <button class="chip" data-s="180">3 phút</button>
         <button class="chip" data-s="300">5 phút</button>
       </div>
-      <label>Nguồn hình minh họa trong câu lệnh AI</label>
+      <label>Nguồn hình minh họa (khi chép prompt sang ChatGPT/Gemini)</label>
       <div class="row" id="aiLevels">
         <button class="chip on" data-lv="sang_tao">Sáng tạo tự do (không kèm kho)</button>
         <button class="chip" data-lv="can_bang">Kết hợp kho + vẽ mới</button>
         <button class="chip" data-lv="kho">Chỉ dùng kho sẵn</button>
       </div>
       <p class="row" style="margin-top:12px">
-        <button class="btn" onclick="copyPrompt()">Chép câu lệnh cho AI</button>
+        <button class="btn" id="gemWriteBtn" onclick="geminiDirect('viet')">🎬 Gemini tự viết & đạo diễn</button>
+        <button class="btn ghost sm" onclick="copyPrompt()">Chép prompt ngoài</button>
         <a class="btn ghost sm" href="https://chatgpt.com/" target="_blank" rel="noopener">ChatGPT</a>
-        <a class="btn ghost sm" href="https://gemini.google.com/" target="_blank" rel="noopener">Gemini</a>
       </p>
       <div id="copyMsg" class="muted"></div>
 
@@ -139,7 +139,7 @@
         <input type="search" id="vatSearch" placeholder="Tìm nhanh (VD: núi, băng, tiền, lửa, tập trung...)" oninput="renderVatGallery()" style="margin-top:8px;font-size:13px;padding:7px 10px">
         <div class="row" id="vatTabs" style="margin-top:7px;gap:4px"></div>
         <div class="vatgrid" id="vatGrid"></div>
-        <p class="muted" style="margin:10px 0 2px"><b>7 kiểu bố cục chuẩn:</b></p>
+        <p class="muted" style="margin:10px 0 2px"><b>Các hình thái cảnh sáng tạo (100% sáng ấm):</b></p>
         <div class="refgrid" id="refLayouts"></div>
       </details>
     </div>
@@ -148,12 +148,13 @@
     <div class="card">
       <h2><span>2</span>Dán kịch bản & Duyệt hình minh họa</h2>
       <div class="row" style="margin-bottom:8px">
+        <button class="btn teal sm" id="gemRemixBtn" onclick="geminiDirect('remix')">🎬 Biến hóa bố cục</button>
         <button class="btn sm" onclick="pasteMore()">Dán thêm</button>
         <button class="btn ghost sm" onclick="loadSample()">Kịch bản mẫu</button>
         <button class="btn blue sm" id="auditBtn" onclick="auditScript()">🤖 Rà soát khớp hình</button>
         <button class="btn ghost sm" onclick="$('kb').value='';parseAndDraw()">Xóa hết</button>
       </div>
-      <textarea id="kb" spellcheck="false" oninput="parseAndDraw()" placeholder="Dán kịch bản vào đây..."></textarea>
+      <textarea id="kb" spellcheck="false" oninput="parseAndDraw()" placeholder="Bấm '🎬 Gemini tự viết & đạo diễn' ở Bước 1, hoặc dán kịch bản có sẵn vào đây rồi bấm '🎬 Biến hóa bố cục'..."></textarea>
       <div id="stat" class="muted" style="margin-top:6px"></div>
       <div id="warns"></div>
       <div id="auditBox" class="hide"></div>
@@ -161,22 +162,26 @@
       <!-- Quản lý ảnh riêng @ten_anh + Luồng Nháp -> Duyệt/Vẽ lại -> Lưu -->
       <div id="imgPanel" class="imgbox">
         <div class="row" style="justify-content:space-between">
-          <b style="font-size:14px">Hình minh họa riêng (@tên_ảnh)</b>
+          <b style="font-size:14px">Tranh toàn cảnh & Đồ vật riêng (@tên_ảnh)</b>
           <div class="row">
             <button class="btn blue sm hide" id="aiAllBtn" onclick="drawAllMissing()">✨ AI vẽ nháp hình thiếu</button>
             <button class="btn teal sm hide" id="saveAllBtn" onclick="saveAllDrafts()">✅ Lưu tất cả nháp đạt</button>
           </div>
         </div>
-        <p class="muted" style="margin:4px 0 6px">Chạy miễn phí 100% bằng Cloudflare Workers AI (~120 hình/ngày). Xem bản nháp tách nền trực tiếp rồi mới bấm <b>Lưu vào kho</b>.</p>
+        <p class="muted" id="imgEngineNote" style="margin:4px 0 6px">Ưu tiên vẽ bằng <b>Gemini Nano Banana</b> (tự phân biệt <b>Tranh toàn cảnh 16:9</b> và <b>Đồ vật tách nền 1:1</b>, tự dự phòng Flux miễn phí).</p>
         <div id="aiErr"></div>
         <div id="imgList"></div>
         <details style="margin-top:10px">
-          <summary style="cursor:pointer;font-size:13px;font-weight:700">+ Tạo hoặc tải thêm một đồ vật / ảnh mới</summary>
+          <summary style="cursor:pointer;font-size:13px;font-weight:700">+ Tạo hoặc tải thêm một tranh / đồ vật mới</summary>
           <div style="margin-top:8px">
-            <input type="text" id="newId" placeholder="Mã ảnh không dấu (VD: ca_phe, dan_violin, dong_xu)" style="margin-bottom:6px">
-            <input type="text" id="newDesc" placeholder="Mô tả 1 đồ vật đơn lập (VD: cây đàn violin gỗ cổ điển)" style="margin-bottom:6px">
+            <select id="newKind" style="margin-bottom:6px;font-size:13px;padding:7px 9px">
+              <option value="vat">Đồ vật vẽ tay tách nền (1:1)</option>
+              <option value="tranh">Tranh kể chuyện toàn cảnh hòa nền giấy (16:9)</option>
+            </select>
+            <input type="text" id="newId" placeholder="Mã ảnh không dấu (VD: ca_phe hoặc tranh_con_duong_suong)" style="margin-bottom:6px">
+            <input type="text" id="newDesc" placeholder="Mô tả tiếng Việt hoặc tiếng Anh — AI tự viết prompt chuẩn..." style="margin-bottom:6px">
             <label style="display:flex;gap:8px;align-items:center;margin:4px 0 8px;font-weight:500;color:var(--ink)">
-              <input type="checkbox" id="newAutoMatte" checked style="width:16px;height:16px"> Tự tách nền trắng khi tải ảnh vẽ tay lên (bỏ tích nếu là ảnh chụp thật)
+              <input type="checkbox" id="newAutoMatte" checked style="width:16px;height:16px"> Tự tách nền trắng khi tải đồ vật lên (bỏ tích nếu là tranh toàn cảnh / ảnh chụp)
             </label>
             <div class="row">
               <button class="btn blue sm" id="newAiBtn" onclick="genCustomImg()">✨ AI vẽ nháp</button>
@@ -342,7 +347,7 @@ function getCustomSavedIds() {
   return [...SAVED_FILES.keys()].filter(id => !builtins.has(id)).sort();
 }
 
-// ---------------- câu lệnh Bước 1 (mặc định KHÔNG đính kèm kho để AI tự do sáng tạo đồ vật mới sát 100% nội dung) ----------------
+// ---------------- câu lệnh Bước 1 (9 hình thái sáng tạo 100% sáng ấm, KHÔNG nền đen, KHÔNG lặp template) ----------------
 function buildPrompt() {
   const topic = $('topic').value.trim() || '(chủ đề của bạn)';
   const idea = $('idea').value.trim();
@@ -353,97 +358,103 @@ function buildPrompt() {
   const minNew = Math.max(5, Math.round(scenes * 0.6));
   const maxNew = Math.max(8, Math.round(scenes * 0.9));
 
-  // ví dụ bố cục đổi theo chế độ để tránh ghim AI vào các mã cũ khi đang ở chế độ Sáng tạo tự do
-  const layoutExamples = AI_LEVEL === 'sang_tao'
-    ? `- tiêu đề: CHỈ dùng tối đa 1–2 lần cả video (câu mở đầu cực ngắn 1 câu, và tối đa 1 lần chuyển chương lớn). KHÔNG nhét bài nói dài vào cảnh tiêu đề trống!
-  VD: HIỆN: *Sự Thật* Ít Ai Nói Với Bạn
-- đảo cực (Nền tối chữ sáng + ngắt nhạc Silence Drop 2 giây): CHỈ dùng 1–2 lần cả video cho câu phản biện / cú twist mạnh nhất! Phần mềm CHỈ đổi sang nền tối khi bạn ghi đúng "--- CẢNH: đảo cực". Nên viết 1 câu sắc gọn (4–12 tiếng) hoặc 2–3 vế ngắn tách bằng "|", ưu tiên thuần chữ Kinetic mạnh (hoặc tối đa 1 đồ vật).
-  VD: HIỆN: Sự thật là *không ai* biết trước ==20 năm==
-  VD nhiều vế nhanh: HIỆN: Một là *xạo* | Hai là *ảo tưởng* | Ba là ==du hành thời gian==
-- đơn: Rất linh hoạt, dùng nhiều nhất (tự nhận 3 dạng khác hẳn nhau & tự đảo 3 góc biên tập):
-  (a) 1 đồ vật lớn (+ hiệu ứng tùy chọn "+ dau_x" hoặc "+ tang_truong"): HIỆN: @ngon_hai_dang
-  (b) Đồ vật | câu chữ ngắn: HIỆN: @ban_do_cu | Con đường *thực tế* không bao giờ ==thẳng tắp==
-  (c) Con số nổi bật | giải thích ngắn: HIỆN: 1% | ==Thay đổi== *mỗi ngày*
-- so sánh: Chia đôi nền giấy đối chiếu 2 vế (tối đa 2–3 lần cả video, tránh lạm dụng).
-  VD: HIỆN: sai=@chiec_long_vu : Chờ cảm hứng | dung=@banh_lai_tau : *Chủ động* điều hướng
-- quy trình: Chuỗi 2–3 bước nối bằng mũi tên vẽ tay "->" (có thể viết 2 hàng cách nhau bằng ";").
-  VD: HIỆN: @hat_giong -> @chiec_thuyen_giay -> @ngon_hai_dang
-- tỏa tròn: 1 đồ vật trung tâm + 2–4 đồ vật vệ tinh tỏa cung.
-  VD: HIỆN: @ngon_nen_sang : @cuon_chi_do, @chiec_chia_vang, @ban_do_cu, @hop_nhac_co
-- danh sách: 2–4 ý ngắn hiện lần lượt khớp nhịp đọc kèm dấu tích vẽ tay (nên đặt 1 đồ vật mở đầu trước dấu ":").
-  VD: HIỆN: @chiec_la_ban_dong : Thử nghiệm nhỏ | Điều chỉnh ==liên tục== | Giữ *tư duy* mở`
-    : `- tiêu đề: CHỈ dùng tối đa 1–2 lần cả video (câu mở đầu cực ngắn 1 câu, và tối đa 1 lần chuyển chương lớn). KHÔNG nhét bài nói dài vào cảnh tiêu đề trống!
-  VD: HIỆN: *5 Thói Quen* Nâng Cấp Tư Duy
-- đảo cực (Nền tối chữ sáng + ngắt nhạc Silence Drop 2 giây): CHỈ dùng 1–2 lần cả video cho câu phản biện / cú twist mạnh nhất! Phần mềm CHỈ đổi sang nền tối khi bạn ghi đúng "--- CẢNH: đảo cực". Nên viết ngắn sắc bén (4–12 tiếng) hoặc 2–3 vế ngắn tách bằng "|".
-  VD: HIỆN: Sự thật là *áp lực* lớn nhất đến từ ==chính bạn==
-- đơn: Rất linh hoạt, dùng nhiều nhất (tự nhận 3 dạng khác hẳn nhau & tự đảo 3 góc biên tập):
-  (a) 1 đồ vật lớn (+ hiệu ứng tùy chọn "+ dau_x" hoặc "+ tang_truong"): HIỆN: tang_bang
-  (b) Đồ vật | câu chữ ngắn: HIỆN: muc_tieu | Chọn *một* mục tiêu rồi làm ==đến nơi đến chốn==
-  (c) Con số nổi bật | giải thích ngắn: HIỆN: 1% | ==Tiến bộ== *mỗi ngày*
-- so sánh: Chia đôi nền giấy đối chiếu 2 vế (tối đa 2–3 lần cả video, tránh lạm dụng).
-  VD: HIỆN: sai=dien_thoai : Lướt mạng vô định | dung=lich : *Chủ động* đặt lịch
-- quy trình: Chuỗi 2–3 bước nối bằng mũi tên vẽ tay "->" (có thể viết 2 hàng cách nhau bằng ";").
-  VD: HIỆN: sach -> but_so -> bong_den
-- tỏa tròn: 1 đồ vật trung tâm + 2–4 đồ vật vệ tinh tỏa cung.
-  VD: HIỆN: nao : sach, bong_den, dong_ho, pin
-- danh sách: 2–4 ý ngắn hiện lần lượt khớp nhịp đọc kèm dấu tích vẽ tay (nên đặt 1 đồ vật mở đầu trước dấu ":").
-  VD: HIỆN: but_so : Ngủ đủ giấc | Tắt thông báo ==gây nhiễu== | Viết *3 việc* quan trọng nhất`;
+  const creativeLayouts = `- tranh (Tranh màu nước toàn khung hòa nền giấy — DÙNG CHO 35–45% SỐ CẢNH KỂ CHUYỆN ĐẮT GIÁ!):
+  HIỆN: @tranh_con_duong_suong | Tương lai *không bao giờ* đi theo ==đường thẳng==
+- lồng chữ (Chữ khổng lồ lồng đồ vật trực tiếp giữa dòng kiểu motion graphic):
+  HIỆN: ĐỪNG [@dong_ho_vo] *CHỜ ĐỢI* | HÃY [@la_ban_dong] ==BẮT ĐẦU==
+- gạch sửa (Cú twist / phản biện mạnh — tự động bật Silence Drop ngắt nhạc 2 giây! Gạch xoẹt đỏ câu sai -> viết sửa tay):
+  HIỆN: Phải biết trước 20 năm | *Không ai* đoán trước được ==tương lai==
+- đường cong (Đồ thị vẽ tay sống có đường kỳ vọng nét đứt + chấm sáng):
+  HIỆN: thung_lung | Thời gian -> Kết quả | Thung lũng *nản lòng* -> Điểm *bứt phá*
+- cân nghiêng (Cân bập bênh cơ học động nghiêng theo bên thắng — thay thế so sánh 2 cột cũ):
+  HIỆN: @mat_na : Sợ mất mặt | @cuc_tay : *Dám sai* để trưởng thành
+- tầng ẩn (Mặt cắt mặt nước gợn sóng: 10% bề nổi trên nước / 90% tầng sâu dưới nước):
+  HIỆN: @chiec_cup : Thành quả *10%* | Nỗ lực thầm lặng ; Thử và sai ; ==Kiên trì== mỗi ngày
+- hành trình (Con đường nét đứt chữ S có camera bay bám dọc 3–4 cột mốc):
+  HIỆN: @hat_giong : Thử bước nhỏ | @cuc_tay : Sai thì sửa | @ngon_hai_dang : *Tìm ra* hướng đi
+- truyện tranh (2–4 mảnh giấy note dán băng dính washi bật nối tiếp kiểu tạp chí):
+  HIỆN: @mat_na : Giả vờ biết tuốt | @cuc_tay : Xóa làm lại | @ten_lua : *Bứt phá* thật sự
+- tỉ lệ (Vòng tròn màu nước đếm số chạy sống 0% -> X%):
+  HIỆN: 85% | Phần lớn kết quả đến từ ==thử và sửa== | *Đừng đợi* hoàn hảo
+- tiêu đề (tối đa 1 lần đầu video) & đơn (tối đa 1–2 lần, KHÔNG lạm dụng).`;
 
   let assetSection = '';
   if (AI_LEVEL === 'sang_tao') {
-    assetSection = `5. QUY TẮC SÁNG TẠO HÌNH MINH HỌA RIÊNG (@mã_ảnh) — TỰ DO HOÀN TOÀN:
-- KHÔNG bị giới hạn bởi kho có sẵn: hãy tự do sáng tạo đồ vật/ẩn dụ mới mang mã @ten_khong_dau cho từng cảnh sao cho KHỚP SÁT 100% với ý nghĩa và hình ảnh gợi ra trong câu LỜI (khoảng ${minNew}–${maxNew} hình riêng khác nhau trong cả video, mỗi hình dùng tối đa 1–2 lần).
-- Ưu tiên đồ vật vật lý cụ thể, độc đáo, dễ nhận ra ngay trong 1 giây (VD: quả cầu pha lê, cỗ máy thời gian, mặt nạ băng lạnh, tấm bản đồ bị rách, ngọn hải đăng, xúc xắc đang tung, cánh cửa hé sáng...). KHÔNG vẽ người stickman, KHÔNG mô tả cả căn phòng phức tạp.
-- BẮT BUỘC khai báo TẤT CẢ mã @... bạn dùng ngay đầu kịch bản theo đúng định dạng (mô tả tiếng Anh súc tích 8–16 từ về ĐÚNG 1 đồ vật đơn lập, không có chữ/số trên đồ vật):
+    assetSection = `5. QUY TẮC SÁNG TẠO TRANH & ĐỒ VẬT RIÊNG — TỰ DO HOÀN TOÀN:
+- KHÔNG bị giới hạn bởi kho sẵn: hãy tự do sáng tạo 4–6 mã TRANH TOÀN CẢNH (@tranh_...) cho các cảnh "tranh" và ${minNew}–${maxNew} mã đồ vật (@...) khớp 100% nội dung câu LỜI.
+- Khai báo TẤT CẢ mã mới ngay đầu kịch bản (tiếng Anh ngắn, KHÔNG chữ/số/stickman):
+  ẢNH: @tranh_con_duong_suong = winding sunlit cobblestone path disappearing into misty teal mountains with tiny glowing lantern, soft cream margins
   ẢNH: @qua_cau_pha_le = glowing translucent crystal ball on brass stand with swirling golden mist`;
   } else if (AI_LEVEL === 'can_bang') {
-    assetSection = `5. QUY TẮC CHỌN & SÁNG TẠO HÌNH MINH HỌA (ƯU TIÊN SÁNG TẠO MỚI):
-- QUY TẮC CỨNG: TỐI THIỂU 50–60% số cảnh (ít nhất ${Math.max(4, Math.round(scenes * 0.45))}–${minNew} hình) PHẢI là đồ vật sáng tạo MỚI dạng @ten_khong_dau đặc thù cho đúng chủ đề bài này — TUYỆT ĐỐI KHÔNG lười mà nhét các hình chung chung (như nao, bong_den, dong_ho) thay cho ẩn dụ cụ thể trong câu LỜI.
-- Mọi mã @... mới BẮT BUỘC khai báo ở đầu kịch bản bằng mô tả tiếng Anh ngắn (8–16 từ) về ĐÚNG 1 đồ vật đơn lập, không chữ/số:
-  ẢNH: @ngon_hai_dang = tall coral and white coastal lighthouse shining golden beam
+    assetSection = `5. QUY TẮC CHỌN & SÁNG TẠO HÌNH MINH HỌA:
+- Tạo ít nhất 3–5 mã TRANH TOÀN CẢNH (@tranh_...) và 4–6 đồ vật mới (@...) đặc thù cho chủ đề, khai báo bằng tiếng Anh ngắn ở đầu kịch bản.
 
-6. KHO ${td.do_vat.length} ĐỒ VẬT DỰNG SẴN (CHỈ dùng bổ trợ khi khớp 100%, không lặp quá 2 lần):
+6. KHO ${td.do_vat.length} ĐỒ VẬT DỰNG SẴN (dùng bổ trợ khi khớp 100%):
 ${td.do_vat.join(', ')}`;
   } else {
     const extraSavedBlock = customSaved.length
       ? `\n6. KHO HÌNH RIÊNG ĐÃ LƯU CỦA KÊNH (dùng bằng @mã):\n${customSaved.map(x => '@' + x).join(', ')}\n`
       : '';
-    assetSection = `5. KHO ${td.do_vat.length} ĐỒ VẬT VẼ TAY CÓ MÀU DỰNG SẴN (KHÔNG STICKMAN):
-${td.do_vat.join(', ')}
-${extraSavedBlock}
-${extraSavedBlock ? '7' : '6'}. QUY TẮC CHỌN HÌNH:
-- Chỉ chọn đồ vật có sẵn trong danh sách kho ở trên, tránh lặp lại cùng 1 đồ vật ở các cảnh gần nhau.`;
+    assetSection = `5. KHO ${td.do_vat.length} ĐỒ VẬT DỰNG SẴN:\n${td.do_vat.join(', ')}${extraSavedBlock}`;
   }
 
-  return `Bạn là biên kịch kiêm đạo diễn video phong cách "Sổ tay vẽ tay hiện đại" (nền giấy sáng ấm, đồ vật vẽ tay có màu tươi tắn, từ khóa nhấn đỏ san hô & bút highlight vàng, KHÔNG dùng nhân vật stickman).
+  return `Bạn là Biên kịch kiêm Đạo diễn Nghệ thuật video phong cách "Sổ tay màu nước hiện đại" (100% nền giấy sáng ấm #FBF8F0, TUYỆT ĐỐI KHÔNG dùng nền đen, KHÔNG stickman).
 Hãy viết kịch bản video tiếng Việt về chủ đề: ${topic}
 ${idea ? 'Gợi ý / Dàn ý thêm: ' + idea + '\n' : ''}Độ dài mục tiêu: khoảng ${LEN} giây (~${scenes} cảnh, tổng lời đọc khoảng ${words} tiếng).
 
-QUY TẮC ĐỊNH DẠNG (giữ chính xác để phần mềm tự động dựng phim):
+QUY TẮC ĐỊNH DẠNG:
 1. Phần đầu kịch bản:
 TÊN: <Tiêu đề ngắn gọn, thu hút>
 KHUNG: ${$('khung').value}
 GIỌNG: ${$('giong').value}
 NHẠC: ${$('nhac').value}
 PHỤ ĐỀ: ${$('phude').checked ? 'bat' : 'tat'}
-${AI_LEVEL !== 'kho' ? '(Khai báo ngay dưới đây TẤT CẢ các dòng "ẢNH: @ma_anh = mô tả ngắn tiếng Anh 8–16 từ về 1 đồ vật đơn lập" cho mọi hình @... bạn dùng)\n' : ''}
+${AI_LEVEL !== 'kho' ? '(Khai báo ngay dưới đây TẤT CẢ dòng "ẢNH: @tranh_... = mô tả tranh toàn cảnh tiếng Anh" và "ẢNH: @ma_vat = mô tả 1 đồ vật tiếng Anh")\n' : ''}
 2. Mỗi cảnh cách nhau 1 dòng trống, gồm ĐÚNG 3 dòng:
---- CẢNH: <1 trong 7 kiểu bố cục bên dưới>
-LỜI: <lời đọc tự nhiên, không ký tự đặc biệt; ĐAN XEN nhịp cắt: 3–4 cảnh CỰC NGẮN 4–9 tiếng (~1.5–2 giây) cho cú chuyển ý/liệt kê nhanh, xen với cảnh giải thích sâu 16–24 tiếng (~4–5 giây)>
-HIỆN: <đồ vật và từ khóa khớp sát với câu LỜI>
+--- CẢNH: <chọn 1 hình thái bên dưới>
+LỜI: <lời đọc tự nhiên; ĐAN XEN nhịp cắt: 3–4 cảnh CỰC NGẮN 4–9 tiếng (~1.5–2s) xen cảnh giải thích 16–24 tiếng (~4–5s)>
+HIỆN: <nội dung khớp sát câu LỜI>
 
-3. CHỈ DÙNG ĐÚNG 7 KIỂU BỐ CỤC CHUẨN (TUYỆT ĐỐI KHÔNG lặp công thức đều đặn; nhớ dùng 1–2 cảnh "đảo cực" ở câu phản biện đắt giá nhất):
-${layoutExamples}
+3. 9 HÌNH THÁI SÁNG TẠO — LUẬT CHỐNG LẶP CỨNG (KHÔNG lặp cùng 1 kiểu trong 3 cảnh liên tiếp, cả video dùng ít nhất 6–8 kiểu khác nhau):
+${creativeLayouts}
 
-4. KINETIC TYPOGRAPHY, VẬT MỎ NEO & MÔ TẢ ẢNH RIÊNG:
-- Chỉ bọc 1–2 từ đắt giá trong *...* để PHÓNG TO tương phản cỡ & tô ĐỎ san hô (từ hành động như *rơi*, *sụp đổ*, *áp lực*, *gò bó*, *mở rộng*, *bứt phá*, *ảo tưởng* sẽ tự có hiệu ứng vật lý chữ). TUYỆT ĐỐI KHÔNG bọc cả câu trong *...*.
-- Bọc 1 cụm ngắn trong ==...== để quét bút HIGHLIGHT vàng nắng kèm tiếng bút dạ quẹt giấy.
-- Khi 2 cảnh kề nhau đào sâu cùng 1 ý, bạn có thể giữ lại cùng 1 đồ vật ở cả 2 cảnh để phần mềm tự động trượt/phóng mỏ neo (Match-Cut) cực mượt.
-- Khi khai báo "ẢNH: @ma = ...", CHỈ mô tả 1 đồ vật đơn lập (VD: "simple wooden sailboat on small teal wave"), KHÔNG viết từ "sketchbook", "notebook", "on a desk", "playing card", "with numbers", KHÔNG có chữ/số in trên vật.
+4. NHẤN MẠNH CHỮ & VẬT LÝ CHỮ:
+- Bọc 1–2 từ đắt giá trong *...* để phóng to tô đỏ (từ hành động như *rơi*, *sụp đổ*, *áp lực*, *mở rộng*, *ảo tưởng* có hiệu ứng vật lý tự động).
+- Bọc 1 cụm ngắn trong ==...== để quét bút highlight vàng kèm tiếng bút dạ quẹt giấy.
 
 ${assetSection}
 
 TRẢ VỀ TOÀN BỘ KỊCH BẢN TRONG MỘT KHỐI MÃ DUY NHẤT, không giải thích thêm bên ngoài.`;
+}
+
+async function geminiDirect(mode) {
+  const isRemix = mode === 'remix';
+  const btn = $(isRemix ? 'gemRemixBtn' : 'gemWriteBtn');
+  const oldLabel = btn.textContent;
+  const msgEl = isRemix ? $('warns') : $('copyMsg');
+  const topic = $('topic').value.trim(), idea = $('idea').value.trim(), script = $('kb').value.trim();
+  if (!isRemix && topic.length < 2 && idea.length < 6) return alert('Nhập Chủ đề hoặc Ý tưởng ở Bước 1 trước nhé.');
+  if (isRemix && script.length < 30) return alert('Dán kịch bản vào Bước 2 trước rồi mới bấm Biến hóa bố cục.');
+  btn.disabled = true;
+  btn.textContent = isRemix ? '⏳ Gemini đang biến hóa...' : '⏳ Gemini đang viết & đạo diễn...';
+  msgEl.innerHTML = `<div class="ok"><span class="spin"></span>${isRemix ? 'Gemini Art Director đang giữ nguyên lời đọc và biến hóa lại thành 8+ hình thái sáng tạo không lặp (~8–15 giây)...' : 'Gemini Art Director đang viết kịch bản đa hình thái (tranh toàn cảnh, chữ lồng hình, gạch sửa, đồ thị, cân nghiêng...) (~10–18 giây)...'}</div>`;
+  try {
+    const r = await api('/api/gc/dao-dien', {
+      method: 'POST',
+      body: JSON.stringify({
+        mode, topic, idea, script, len: LEN,
+        khung: $('khung').value, giong: $('giong').value, nhac: $('nhac').value, phude: $('phude').checked,
+      }),
+    });
+    $('kb').value = r.script;
+    parseAndDraw();
+    const nTypes = new Set((TL && TL.canh || []).map(c => c.kieu)).size;
+    msgEl.innerHTML = `<div class="ok">✨ <b>${esc(r.engine || 'Gemini')}</b> đã dàn dựng <b>${TL ? TL.canh.length : '?'} cảnh</b> với <b>${nTypes} hình thái sáng tạo khác nhau</b> (100% sáng ấm)! Xem thử ở cột 3 hoặc bấm <b>✨ AI vẽ nháp hình thiếu</b> để Gemini Nano Banana vẽ tranh & đồ vật.</div>`;
+  } catch (e) {
+    msgEl.innerHTML = `<div class="warn">${esc(e.message)}</div>`;
+  }
+  btn.disabled = false;
+  btn.textContent = oldLabel;
 }
 
 async function copyPrompt() {
@@ -474,6 +485,11 @@ async function refreshSavedImgs() {
   try {
     const d = await api('/api/gc/anh');
     SAVED_FILES = new Map((d.co || []).map(x => [x.id, x.file]));
+    if ($('imgEngineNote')) {
+      $('imgEngineNote').innerHTML = d.gemini
+        ? '✨ Đang bật <b>Gemini Nano Banana</b> — tự vẽ <b>Tranh toàn cảnh 16:9</b> hòa nền giấy & <b>Đồ vật tách nền 1:1</b> (tự dự phòng Flux miễn phí nếu hết lượt).'
+        : 'Đang chạy miễn phí bằng Cloudflare Workers AI (Flux). Thêm <code>GEMINI_API_KEY</code> để bật Gemini Nano Banana vẽ tranh toàn cảnh.';
+    }
     for (const [id, file] of SAVED_FILES.entries()) loadImgObj(id, `/gc/anh/${file}`);
     renderVatTabs();
     renderVatGallery();
@@ -553,16 +569,28 @@ async function delSavedImg(id) {
   } catch (e) { alert('Không xóa được: ' + e.message); }
 }
 
-// ---------------- tách nền trắng BFS -> WebP/PNG trong suốt ----------------
-async function matteDataUrl(dataUrl, doMatte = true) {
+function isFullSceneImg(id) {
+  if (!id) return false;
+  if (TL && TL.kb && TL.kb.anhTranh && TL.kb.anhTranh[id]) return true;
+  return !!(window.GC && window.GC.isFullSceneId && window.GC.isFullSceneId(id));
+}
+
+// ---------------- tách nền trắng BFS cho đồ vật 1:1, hoặc giữ nguyên tranh màu nước toàn cảnh 16:9 ----------------
+async function matteDataUrl(dataUrl, doMatte = true, isSceneArt = false) {
   const im = await new Promise((ok, no) => {
     const x = new Image(); x.crossOrigin = 'anonymous'; x.onload = () => ok(x); x.onerror = no; x.src = dataUrl;
   });
-  const k = Math.min(1, 760 / Math.max(im.naturalWidth || im.width || 512, im.naturalHeight || im.height || 512));
+  const maxDim = isSceneArt ? 1500 : 760;
+  const k = Math.min(1, maxDim / Math.max(im.naturalWidth || im.width || 512, im.naturalHeight || im.height || 512));
   const c = document.createElement('canvas');
   c.width = Math.max(1, Math.round((im.naturalWidth || im.width) * k));
   c.height = Math.max(1, Math.round((im.naturalHeight || im.height) * k));
   c.getContext('2d').drawImage(im, 0, 0, c.width, c.height);
+  if (isSceneArt) {
+    const webp = c.toDataURL('image/webp', 0.90);
+    if (webp.startsWith('data:image/webp')) return { dataUrl: webp, ext: 'webp' };
+    return { dataUrl: c.toDataURL('image/jpeg', 0.90), ext: 'jpg' };
+  }
   const outCanvas = (doMatte && window.GC && window.GC.matteWhiteCanvas) ? window.GC.matteWhiteCanvas(c, { tol: 234, soft: 26, pad: 8 }) : c;
   const webp = outCanvas.toDataURL('image/webp', 0.92);
   if (webp.startsWith('data:image/webp')) return { dataUrl: webp, ext: 'webp' };
@@ -641,14 +669,17 @@ function renderImgPanel() {
          <button class="btn ghost sm" onclick="discardDraft('${id}')">✕ Bỏ nháp</button>`
       : `<button class="btn blue sm" ${draft && draft.busy ? 'disabled' : ''} onclick="aiDraftOne('${id}')">✨ AI vẽ nháp</button>
          <label class="btn ghost sm" style="margin:0;cursor:pointer">📁 Tải ảnh<input type="file" accept="image/*" style="display:none" onchange="uploadFor('${id}', this)"></label>`;
+    const isScene = isFullSceneImg(id);
+    const kindBadge = isScene ? '<span class="tag ok" style="margin-left:4px">🎨 Tranh 16:9</span>' : '';
+    const engBadge = draft && draft.engine ? `<span class="muted" style="font-size:11px">· ${esc(draft.engine.includes('gemini') ? 'Gemini' : 'Flux')}</span>` : '';
     return `<div class="imgrow">
-      ${src ? `<div class="thumb ${draft ? 'draft' : ''}"><img src="${src}" alt="${id}"></div>` : `<div class="ph">@${id}<br>Chưa có</div>`}
+      ${src ? `<div class="thumb ${draft ? 'draft' : ''}" style="${isScene ? 'width:112px;height:70px;padding:2px' : ''}"><img src="${src}" alt="${id}" style="${isScene ? 'object-fit:cover;border-radius:8px' : ''}"></div>` : `<div class="ph">@${id}<br>${isScene ? 'Tranh 16:9' : 'Chưa có'}</div>`}
       <div class="meta">
         <div class="row" style="justify-content:space-between;margin-bottom:4px">
-          <b>@${id}</b>
+          <span><b>@${id}</b>${kindBadge} ${engBadge}</span>
           ${statusHtml}
         </div>
-        <input type="text" id="desc-${id}" value="${desc}" placeholder="Mô tả ngắn (Việt/Anh) — AI tự viết prompt vẽ chuẩn..." style="font-size:13px;padding:6px 8px;margin-bottom:6px">
+        <input type="text" id="desc-${id}" value="${desc}" placeholder="${isScene ? 'Mô tả khung cảnh màu nước sáng ấm (Việt/Anh)...' : 'Mô tả ngắn 1 đồ vật (Việt/Anh) — AI tự viết prompt...'}" style="font-size:13px;padding:6px 8px;margin-bottom:6px">
         <div class="row">${actionsHtml}</div>
         ${draft && draft.err ? `<div class="warn" style="margin-top:6px">${esc(draft.err)}</div>` : ''}
       </div>
@@ -665,6 +696,7 @@ function getContextForImg(id) {
 
 async function aiDraftOne(id, customDesc) {
   const mo_ta = (customDesc || ($('desc-' + id) ? $('desc-' + id).value : (TL && TL.kb.anh[id]) || id)).trim();
+  const loai = isFullSceneImg(id) ? 'tranh' : 'vat';
   const prev = DRAFTS.get(id) || {};
   DRAFTS.set(id, { ...prev, desc: mo_ta, busy: true, err: '' });
   $('aiErr').innerHTML = '';
@@ -672,11 +704,11 @@ async function aiDraftOne(id, customDesc) {
   try {
     const r = await api('/api/gc/ve', {
       method: 'POST',
-      body: JSON.stringify({ id, mo_ta, ngu_canh: getContextForImg(id), steps: 6 }),
+      body: JSON.stringify({ id, mo_ta, loai, ngu_canh: getContextForImg(id), steps: 6 }),
     });
-    const matted = await matteDataUrl(r.dataUrl, true);
-    // tự điền lại prompt tiếng Anh AI vừa viết vào ô mô tả để bạn thấy rõ AI đã hiểu đúng ý gì
-    DRAFTS.set(id, { desc: r.prompt || mo_ta, mattedUrl: matted.dataUrl, ext: matted.ext, prompt: r.prompt, busy: false, err: '' });
+    const isSc = r.loai === 'tranh' || loai === 'tranh';
+    const matted = await matteDataUrl(r.dataUrl, !isSc, isSc);
+    DRAFTS.set(id, { desc: r.prompt || mo_ta, mattedUrl: matted.dataUrl, ext: matted.ext, prompt: r.prompt, engine: r.engine || '', busy: false, err: '' });
     loadImgObj(id, matted.dataUrl);
   } catch (e) {
     DRAFTS.set(id, { ...prev, desc: mo_ta, busy: false, err: e.message });
@@ -753,18 +785,21 @@ async function uploadFor(id, inp) {
 }
 
 async function genCustomImg() {
-  const id = $('newId').value.trim().toLowerCase().replace(/[^a-z0-9_]/g, '_').replace(/^_|_$/g, '');
+  const kind = $('newKind') ? $('newKind').value : 'vat';
+  let id = $('newId').value.trim().toLowerCase().replace(/[^a-z0-9_]/g, '_').replace(/^_|_$/g, '');
+  if (kind === 'tranh' && id && !/^tranh_/.test(id)) id = 'tranh_' + id;
   const mo_ta = $('newDesc').value.trim();
-  if (id.length < 2 || mo_ta.length < 2) return alert('Nhập mã ảnh (VD: ca_phe) và mô tả 1 đồ vật trước.');
+  if (id.length < 2 || mo_ta.length < 2) return alert('Nhập mã ảnh (VD: ca_phe hoặc tranh_con_duong) và mô tả trước.');
   const b = $('newAiBtn'); b.disabled = true;
-  $('newImgMsg').innerHTML = '<span class="spin"></span>AI đang viết prompt tiếng Anh chuẩn & vẽ nháp có màu (~5–7 giây)...';
+  $('newImgMsg').innerHTML = `<span class="spin"></span>Gemini Nano Banana đang viết prompt & vẽ ${kind === 'tranh' ? 'tranh toàn cảnh 16:9' : 'đồ vật 1:1'} (~5–8 giây)...`;
   try {
     const ngu_canh = ($('topic').value + ' ' + $('idea').value).trim().slice(0, 360);
-    const r = await api('/api/gc/ve', { method: 'POST', body: JSON.stringify({ id, mo_ta, ngu_canh, steps: 6 }) });
-    const matted = await matteDataUrl(r.dataUrl, true);
-    DRAFTS.set(id, { desc: r.prompt || mo_ta, mattedUrl: matted.dataUrl, ext: matted.ext, prompt: r.prompt, busy: false, err: '' });
+    const r = await api('/api/gc/ve', { method: 'POST', body: JSON.stringify({ id, mo_ta, loai: kind, ngu_canh, steps: 6 }) });
+    const isSc = r.loai === 'tranh' || kind === 'tranh';
+    const matted = await matteDataUrl(r.dataUrl, !isSc, isSc);
+    DRAFTS.set(id, { desc: r.prompt || mo_ta, mattedUrl: matted.dataUrl, ext: matted.ext, prompt: r.prompt, engine: r.engine || '', busy: false, err: '' });
     loadImgObj(id, matted.dataUrl);
-    $('newImgMsg').innerHTML = `<div class="ok">Đã viết prompt <i>"${esc(r.prompt || mo_ta)}"</i> và tạo bản nháp <b>@${id}</b> phía trên — xem trước rồi bấm <b>✅ Lưu vào kho</b> hoặc <b>↻ Vẽ lại</b>!</div>`;
+    $('newImgMsg').innerHTML = `<div class="ok">Đã vẽ bằng <b>${esc(r.engine || 'AI')}</b> với prompt <i>"${esc(r.prompt || mo_ta)}"</i> — xem bản nháp <b>@${id}</b> phía trên rồi bấm <b>✅ Lưu vào kho</b>!</div>`;
   } catch (e) { $('newImgMsg').innerHTML = `<div class="warn">${esc(e.message)}</div>`; }
   b.disabled = false;
 }
@@ -789,11 +824,15 @@ async function uploadCustomImg(inp) {
 // ---------------- thay đổi dòng HIỆN của đúng cảnh #sceneIdx trong #kb ----------------
 function getFirstObjectInScene(c) {
   const it = (c && c.items) || {};
+  if (it.art && it.art.loai === 'anh') return it.art.id;
   if (it.list) for (const x of it.list) if (x && x.loai === 'anh') return x.id;
   if (it.center && it.center.loai === 'anh') return it.center.id;
   if (it.visual && it.visual.loai === 'anh') return it.visual.id;
+  if (it.top && it.top.visual && it.top.visual.loai === 'anh') return it.top.visual.id;
   if (it.right && it.right.visual && it.right.visual.loai === 'anh') return it.right.visual.id;
   if (it.left && it.left.visual && it.left.visual.loai === 'anh') return it.left.visual.id;
+  if (it.stops) for (const s of it.stops) if (s && s.visual && s.visual.loai === 'anh') return s.visual.id;
+  if (it.panels) for (const p of it.panels) if (p && p.visual && p.visual.loai === 'anh') return p.visual.id;
   if (it.rows && it.rows[0]) for (const x of it.rows[0]) if (x && x.loai === 'anh') return x.id;
   return '';
 }
@@ -897,10 +936,11 @@ async function aiMatchCurrentScene(forceNew) {
         </div>
       </div>`;
     } else {
-      $('scStatus').innerHTML = `<div class="ok"><span class="spin"></span>AI đề xuất <b>@${esc(g.id)}</b> (${esc(g.mo_ta_vi)}) — đang viết prompt & vẽ nháp bằng Flux (~5–7 giây)...</div>`;
-      const v = await api('/api/gc/ve', { method: 'POST', body: JSON.stringify({ id: g.id, mo_ta: g.mo_ta_en || g.mo_ta_vi, ngu_canh: c.loi, steps: 6 }) });
-      const matted = await matteDataUrl(v.dataUrl, true);
-      SCENE_DRAFT = { sceneIdx: ci, ...g, mo_ta_en: v.prompt || g.mo_ta_en || g.mo_ta_vi, da_co: false, mattedUrl: matted.dataUrl, ext: matted.ext };
+      const isSc = g.loai === 'tranh' || c.kieu === 'tranh' || isFullSceneImg(g.id);
+      $('scStatus').innerHTML = `<div class="ok"><span class="spin"></span>Gemini đề xuất <b>@${esc(g.id)}</b> (${esc(g.mo_ta_vi)}) — đang vẽ nháp (~5–8 giây)...</div>`;
+      const v = await api('/api/gc/ve', { method: 'POST', body: JSON.stringify({ id: g.id, loai: isSc ? 'tranh' : 'vat', mo_ta: g.mo_ta_en || g.mo_ta_vi, ngu_canh: c.loi, steps: 6 }) });
+      const matted = await matteDataUrl(v.dataUrl, !isSc, isSc);
+      SCENE_DRAFT = { sceneIdx: ci, ...g, loai: isSc ? 'tranh' : 'vat', mo_ta_en: v.prompt || g.mo_ta_en || g.mo_ta_vi, da_co: false, mattedUrl: matted.dataUrl, ext: matted.ext };
       $('scStatus').innerHTML = `<div class="ok">Đã vẽ xong bản nháp <b>@${esc(g.id)}</b> — ${esc(g.ly_do || g.mo_ta_vi)}</div>`;
       renderSceneDraftCard();
     }
@@ -932,8 +972,9 @@ async function rerollSceneDraft() {
   const b = $('scRerollBtn'); if (b) { b.disabled = true; b.textContent = 'Đang vẽ lại...'; }
   try {
     const sc = TL && TL.canh[SCENE_DRAFT.sceneIdx];
-    const v = await api('/api/gc/ve', { method: 'POST', body: JSON.stringify({ id: SCENE_DRAFT.id, mo_ta: SCENE_DRAFT.mo_ta_en || SCENE_DRAFT.mo_ta_vi, ngu_canh: (sc && sc.loi) || '', steps: 6 }) });
-    const matted = await matteDataUrl(v.dataUrl, true);
+    const isSc = SCENE_DRAFT.loai === 'tranh' || isFullSceneImg(SCENE_DRAFT.id);
+    const v = await api('/api/gc/ve', { method: 'POST', body: JSON.stringify({ id: SCENE_DRAFT.id, loai: isSc ? 'tranh' : 'vat', mo_ta: SCENE_DRAFT.mo_ta_en || SCENE_DRAFT.mo_ta_vi, ngu_canh: (sc && sc.loi) || '', steps: 6 }) });
+    const matted = await matteDataUrl(v.dataUrl, !isSc, isSc);
     SCENE_DRAFT.mattedUrl = matted.dataUrl;
     SCENE_DRAFT.ext = matted.ext;
     SCENE_DRAFT.mo_ta_en = v.prompt || SCENE_DRAFT.mo_ta_en;

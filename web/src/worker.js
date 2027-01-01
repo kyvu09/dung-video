@@ -66,6 +66,74 @@ async function goiAI(env, lenh, dung) {
   }
   return { loi };
 }
+
+// Gemini 2.5 Flash (nếu đã gắn GEMINI_API_KEY), tự động dự phòng sang Workers AI miễn phí nếu gặp lỗi/hạn mức
+async function goiGeminiText(env, lenh, dung, maxTokens = 4096) {
+  let loi = '';
+  if (env.GEMINI_API_KEY) {
+    for (const model of ['gemini-2.5-flash', 'gemini-2.5-flash-lite']) {
+      try {
+        const r = await fetch(`https://generativelanguage.googleapis.com/v1beta/models/${model}:generateContent`, {
+          method: 'POST',
+          headers: { 'content-type': 'application/json', 'x-goog-api-key': env.GEMINI_API_KEY },
+          body: JSON.stringify({
+            contents: [{ role: 'user', parts: [{ text: lenh }] }],
+            generationConfig: { temperature: 0.78, maxOutputTokens: maxTokens },
+          }),
+        });
+        if (!r.ok) { loi = `Gemini ${model} (${r.status})`; continue; }
+        const d = await r.json().catch(() => null);
+        const t = String((d?.candidates?.[0]?.content?.parts || []).map(x => x.text || '').join('\n')).normalize('NFC').trim();
+        if (dung(t)) return { t, engine: model };
+        loi = `Gemini ${model} trả sai dạng`;
+      } catch (e) { loi = String(e && e.message || e).slice(0, 140); }
+    }
+  }
+  if (env.AI) {
+    const fb = await goiAI(env, lenh, dung);
+    if (fb.t) return { t: fb.t, engine: 'workers-ai' };
+    return { loi: loi || fb.loi };
+  }
+  return { loi: loi || 'Chưa có AI khả dụng' };
+}
+
+// Gemini Nano Banana (vẽ tranh toàn cảnh & đồ vật vẽ tay chuẩn phong cách), trả về dataUrl
+async function veGeminiAnh(env, prompt, aspectRatio = '1:1') {
+  if (!env.GEMINI_API_KEY) return { err: 'no_key' };
+  let lastErr = '';
+  for (const model of ['gemini-2.5-flash-image', 'gemini-3.1-flash-image-preview']) {
+    try {
+      const r = await fetch(`https://generativelanguage.googleapis.com/v1beta/models/${model}:generateContent`, {
+        method: 'POST',
+        headers: { 'content-type': 'application/json', 'x-goog-api-key': env.GEMINI_API_KEY },
+        body: JSON.stringify({
+          contents: [{ parts: [{ text: prompt }] }],
+          generationConfig: {
+            responseModalities: ['IMAGE'],
+            imageConfig: { aspectRatio },
+          },
+        }),
+      });
+      if (!r.ok) {
+        const txt = await r.text().catch(() => '');
+        lastErr = `${model} (${r.status}): ${txt.slice(0, 120)}`;
+        continue;
+      }
+      const d = await r.json().catch(() => null);
+      const parts = d?.candidates?.[0]?.content?.parts || [];
+      const imgPart = parts.find(p => (p.inlineData && p.inlineData.data) || (p.inline_data && p.inline_data.data));
+      const inl = imgPart && (imgPart.inlineData || imgPart.inline_data);
+      if (inl && inl.data) {
+        const mime = inl.mimeType || inl.mime_type || 'image/png';
+        return { dataUrl: `data:${mime};base64,${inl.data}`, engine: model };
+      }
+      lastErr = `${model}: không trả ảnh`;
+    } catch (e) {
+      lastErr = String(e && e.message || e).slice(0, 140);
+    }
+  }
+  return { err: lastErr || 'Gemini chưa trả ảnh' };
+}
 async function rawFile(env, path) {
   return gh(env, `/contents/${path}`, { headers: { accept: 'application/vnd.github.raw' } });
 }
@@ -560,7 +628,10 @@ export default {
       }
       if (p === '/api/gc/anh' && req.method === 'GET') {
         const ds = await ghJson(env, '/contents/giay_co/anh') || [];
-        return json({ co: ds.filter(f => /\.(jpe?g|png|webp)$/i.test(f.name)).map(f => ({ id: f.name.replace(/\.[^.]+$/, ''), file: f.name })) });
+        return json({
+          co: ds.filter(f => /\.(jpe?g|png|webp)$/i.test(f.name)).map(f => ({ id: f.name.replace(/\.[^.]+$/, ''), file: f.name })),
+          gemini: !!env.GEMINI_API_KEY,
+        });
       }
       if (p === '/api/gc/anh' && req.method === 'POST') {
         const b = await req.json();
@@ -598,69 +669,177 @@ export default {
         return json({ ok: true });
       }
       if (p === '/api/gc/ve' && req.method === 'POST') {
-        if (!env.AI) return err('Chưa bật Workers AI trên Cloudflare.');
+        if (!env.GEMINI_API_KEY && !env.AI) return err('Chưa bật GEMINI_API_KEY hoặc Workers AI trên Cloudflare.');
         const b = await req.json();
         const id = String(b.id || '').toLowerCase().replace(/[^a-z0-9_]/g, '_').replace(/^_|_$/g, '').slice(0, 40);
-        const moTa = String(b.mo_ta || '').trim().slice(0, 300);
+        const moTa = String(b.mo_ta || '').trim().slice(0, 360);
         const nguCanh = String(b.ngu_canh || '').trim().slice(0, 420);
+        const isScene = b.loai === 'tranh' || /^(tranh|canh|boi_canh)_/i.test(id);
         const steps = Math.max(4, Math.min(8, Number(b.steps) || 6));
         if (id.length < 2 && moTa.length < 2) return err('Cần nhập tên ảnh và mô tả ngắn.');
 
-        // BƯỚC 1: AI Prompt Engineer tự hiểu tiếng Việt có dấu / KHÔNG DẤU + ngữ cảnh câu LỜI -> sinh mô tả tiếng Anh chuẩn 1 đồ vật đơn lập
+        // BƯỚC 1: AI Prompt Engineer (Gemini 2.5 Flash ưu tiên -> dự phòng Workers AI)
         const hasViAccent = /[àáảãạăằắẳẵặâầấẩẫậèéẻẽẹêềếểễệìíỉĩịòóỏõọôồốổỗộơờớởỡợùúủũụưừứửữựỳýỷỹỵđ]/i.test(moTa);
-        const hasViAscii = /\b(nguoi|khong|chiec|canh|trong|truoc|sau|dang|nhung|mot|nhieu|duoc|nhu|voi|cho|khi|nay|thay|buoc|vach|thuyen|xoay|chan|xac|tuong|hinh|cua|khep|dong|dau|chay|dung|ngoi|nhin|hoc|lam|viec|cuoc|doi|suy|nghi|tinh|cam|tien|bac|sach)\b/i.test(moTa);
-        const hasEnVisual = /\b(with|wooden|metal|metallic|glass|ceramic|coral|teal|golden|cobalt|yellow|crimson|glowing|floating|simple|classic|modern|vintage|minimalist|open|closed|ajar|swirling|tumbling|stepping|bright|vibrant|polished|sturdy|curved|stacked|sparkling|whirlpool|sailboat|footprints|dice|toolbox|wrench|doorway|compass|lantern|hourglass|lighthouse|ribbon|trophy|mountain|bridge|arrow)\b/i.test(moTa);
+        const hasViAscii = /\b(nguoi|khong|chiec|canh|trong|truoc|sau|dang|nhung|mot|nhieu|duoc|nhu|voi|cho|khi|nay|thay|buoc|vach|thuyen|xoay|chan|xac|tuong|hinh|cua|khep|dong|dau|chay|dung|ngoi|nhin|hoc|lam|viec|cuoc|doi|suy|nghi|tinh|cam|tien|bac|sach|tranh|duong|song|nui)\b/i.test(moTa);
+        const hasEnVisual = /\b(with|wooden|metal|metallic|glass|ceramic|coral|teal|golden|cobalt|yellow|crimson|glowing|floating|simple|classic|modern|vintage|minimalist|open|closed|ajar|swirling|tumbling|stepping|bright|vibrant|polished|sturdy|curved|stacked|sparkling|whirlpool|sailboat|footprints|dice|toolbox|wrench|doorway|compass|lantern|hourglass|lighthouse|ribbon|trophy|mountain|bridge|arrow|winding|path|landscape|watercolor|horizon|waves|misty|forest|desk|harbor)\b/i.test(moTa);
         const isAlreadyRichEnglish = !!b.raw_prompt
-          || (moTa.split(/\s+/).length >= 6 && !hasViAccent && !hasViAscii && hasEnVisual
+          || (moTa.split(/\s+/).length >= (isScene ? 9 : 6) && !hasViAccent && !hasViAscii && hasEnVisual
               && moTa.toLowerCase() !== id.replace(/_/g, ' '));
 
         const cleanPeOut = raw => String(raw || '')
           .replace(/[“”]/g, '"').replace(/[‘’]/g, "'").replace(/[—–]/g, '-')
           .split(/\r?\n/).map(x => x.trim()).filter(Boolean)
           .map(x => x.replace(/^[-*•\d.)\s]+/, '').replace(/^(prompt|subject|description|output)\s*:\s*/i, '').replace(/^["'`]+|["'`]+$/g, '').replace(/\.$/, '').trim())
-          .find(x => x.length >= 6 && x.length <= 220 && !/[àáảãạăằắẳẵặâầấẩẫậèéẻẽẹêềếểễệìíỉĩịòóỏõọôồốổỗộơờớởỡợùúủũụưừứửữựỳýỷỹỵđ]/i.test(x)) || '';
+          .find(x => x.length >= 6 && x.length <= 260 && !/[àáảãạăằắẳẵặâầấẩẫậèéẻẽẹêềếểễệìíỉĩịòóỏõọôồốổỗộơờớởỡợùúủũụưừứửữựỳýỷỹỵđ]/i.test(x)) || '';
 
         let subj = moTa || id.replace(/_/g, ' ');
         if (!isAlreadyRichEnglish) {
-          const pePrompt = `You are an expert AI visual prompt engineer for minimalist flat hand-drawn educational icons.
-Decode the asset ID and user input (IMPORTANT: the input is very often UNACCENTED Vietnamese! Examples: "xuc xac" = pair of tumbling game dice, "dong xoay" = swirling blue whirlpool vortex, "con thuyen" = small wooden sailboat gliding on gentle wave, "canh cua khep" = slightly ajar wooden door with warm golden light shining through, "dau chan" = pair of stepping footprints moving forward, "nguoi dung truoc vach" = bold starting line ribbon with running shoe stepping forward).
+          const pePrompt = isScene
+            ? `You are a senior editorial illustrator art director (The New Yorker / Kinfolk watercolor sketchbook style).
+Decode the scene ID and user input (often Vietnamese WITH or WITHOUT accents) plus narration context into ONE vivid English description (14 to 26 words) of a wide editorial storytelling illustration vignette.
+
+Scene ID: @${id}
+User input: "${moTa || id.replace(/_/g, ' ')}"
+${nguCanh ? `Scene narration context (Vietnamese): "${nguCanh}"` : ''}
+
+Rules:
+- Describe a poetic, sunlit, colorful hand-drawn editorial scene (objects, environment, atmospheric metaphor) with open breathing room in the lower corner for text.
+- Never include words, letters, numbers, labels, or stick figures.
+- Output ONLY one single plain ASCII English line, no quotes, no prefix.`
+            : `You are an expert AI visual prompt engineer for minimalist flat hand-drawn educational icons.
+Decode the asset ID and user input (IMPORTANT: often UNACCENTED Vietnamese like "xuc xac" = tumbling dice, "dong xoay" = swirling blue whirlpool, "con thuyen" = wooden sailboat, "canh cua khep" = slightly ajar wooden door with golden light, "dau chan" = stepping footprints).
 
 Asset ID: @${id}
 User input: "${moTa || id.replace(/_/g, ' ')}"
 ${nguCanh ? `Scene narration context (Vietnamese): "${nguCanh}"` : ''}
 
-Write ONE concise, concrete English visual description (8 to 18 words) of ONE single iconic physical object that clearly symbolizes this idea.
+Write ONE concise, concrete English visual description (8 to 18 words) of ONE single iconic physical object that symbolizes this idea.
 Rules:
 - Describe ONLY concrete shapes, colors, and visual details of one isolated physical object.
-- Never put words, letters, numbers, or labels on the object.
-- Never depict human stick figures or full complex rooms.
+- Never put words, letters, numbers, or labels on the object. Never depict human stick figures.
 - Output ONLY one single plain ASCII English line, no quotes, no prefix, no explanation.`;
-          const tr = await goiAI(env, pePrompt, t => !!cleanPeOut(t));
+          const tr = await goiGeminiText(env, pePrompt, t => !!cleanPeOut(t), 300);
           const peClean = cleanPeOut(tr.t);
           if (peClean) subj = peClean;
         }
-        // dọn các từ hay khiến Flux vẽ nhầm sổ lò xo / bàn gỗ
         subj = subj.replace(/\b(sketchbook|notebook|spiral\s*binding|paper\s*page|wooden\s*desk)\b/gi, '').replace(/\s{2,}/g, ' ').trim();
 
-        // BƯỚC 2: Prompt thuần khẳng định (positive-only!) cho Flux Schnell để tránh rò rỉ từ khóa phủ định
-        const prompt = `Clean 2D flat hand-inked spot icon of ONE isolated ${subj} floating centered on a plain pure solid #FFFFFF white background, bold uniform dark slate-navy ink contour outline, smooth flat marker fills in coral red, teal green, golden yellow and cobalt blue, minimalist modern educational icon illustration, generous empty pure white space all around`;
-        let res;
-        try {
-          res = await env.AI.run('@cf/black-forest-labs/flux-1-schnell', { prompt, steps });
-        } catch (aiErr) {
-          const msg = String(aiErr && aiErr.message || aiErr);
-          if (/429|quota|limit|neuron|capacity/i.test(msg)) {
-            return err('Đã chạm hạn mức AI miễn phí hôm nay (10.000 Neurons/ngày trên Cloudflare Workers AI, tự đặt lại 00:00 UTC). Bạn có thể tự tải ảnh lên từ máy hoặc thử lại sau.', 429);
+        // BƯỚC 2: Vẽ bằng Gemini Nano Banana (ưu tiên hàng đầu!) -> dự phòng Flux Schnell miễn phí nếu Gemini lỗi
+        const artPrompt = isScene
+          ? `Editorial hand-drawn dark slate-navy ink (#24303C) and luminous watercolor illustration of ${subj}, painted directly onto warm sunlit cream cotton paper (#FBF8F0), cheerful editorial marker accents in coral red (#E6544F), teal green (#2E9B88), golden yellow (#E8B339) and cobalt blue (#4C72C4), soft organic unpainted #FBF8F0 warm cream paper edges melting gently around the borders, generous clean open cream paper breathing room in the lower area for typography, expressive magazine illustration style, purely visual with zero text, zero letters, zero numbers, zero borders`
+          : `Clean 2D flat hand-inked spot illustration of ONE isolated ${subj} floating centered on a plain pure solid #FFFFFF white background, crisp uniform dark slate-navy ink contour outline (#24303C), smooth lively marker and watercolor fills in coral red (#E6544F), teal green (#2E9B88), golden yellow (#E8B339) and cobalt blue (#4C72C4), charming modern editorial sketchbook icon style, generous empty pure white margin all around, purely visual with zero text, zero letters, zero numbers`;
+
+        let dataUrl = '', engine = '', gemErr = '';
+        if (env.GEMINI_API_KEY) {
+          const gRes = await veGeminiAnh(env, artPrompt, isScene ? '16:9' : '1:1');
+          if (gRes.dataUrl) {
+            dataUrl = gRes.dataUrl;
+            engine = gRes.engine;
+          } else {
+            gemErr = gRes.err || '';
           }
-          return err('AI vẽ gặp lỗi tạm thời: ' + msg.slice(0, 180), 502);
         }
-        const b64 = res && res.image;
-        if (!b64) return err('AI chưa trả về ảnh, thử bấm Vẽ lại sau vài giây.', 502);
-        // Trả về bản NHÁP kèm prompt tiếng Anh AI đã viết để hiển thị ngay trên giao diện
-        return json({ ok: true, draft: true, id, steps, prompt: subj, dataUrl: `data:image/jpeg;base64,${b64}` });
+        if (!dataUrl && env.AI) {
+          try {
+            const res = await env.AI.run('@cf/black-forest-labs/flux-1-schnell', { prompt: artPrompt, steps });
+            if (res && res.image) {
+              dataUrl = `data:image/jpeg;base64,${res.image}`;
+              engine = 'flux-1-schnell';
+            }
+          } catch (aiErr) {
+            const msg = String(aiErr && aiErr.message || aiErr);
+            if (/429|quota|limit|neuron|capacity/i.test(msg)) {
+              return err('Cả Gemini (' + (gemErr || 'lỗi') + ') và Flux miễn phí đều đang chạm hạn mức. Bạn có thể tự tải ảnh lên từ máy hoặc thử lại sau.', 429);
+            }
+            return err('AI vẽ gặp lỗi: ' + (gemErr ? `Gemini [${gemErr}] · ` : '') + msg.slice(0, 140), 502);
+          }
+        }
+        if (!dataUrl) return err('AI chưa trả về ảnh (' + (gemErr || 'thử bấm Vẽ lại sau vài giây') + ').', 502);
+        return json({ ok: true, draft: true, id, loai: isScene ? 'tranh' : 'vat', engine, prompt: subj, dataUrl });
+      }
+      // ---------- GEMINI AI ART DIRECTOR: Tự viết mới HOẶC biến hóa kịch bản cũ thành đa hình thái sáng tạo (KHÔNG lặp layout, KHÔNG nền đen) ----------
+      if (p === '/api/gc/dao-dien' && req.method === 'POST') {
+        if (!env.GEMINI_API_KEY && !env.AI) return err('Chưa bật GEMINI_API_KEY hoặc Workers AI.');
+        const b = await req.json();
+        const mode = b.mode === 'remix' ? 'remix' : 'viet';
+        const topic = String(b.topic || '').trim().slice(0, 260);
+        const idea = String(b.idea || '').trim().slice(0, 1800);
+        const oldScript = String(b.script || '').trim().slice(0, 20000);
+        const len = Math.max(45, Math.min(360, Number(b.len) || 120));
+        const khung = ['ngang', 'doc', 'ca_hai'].includes(b.khung) ? b.khung : 'ngang';
+        const giong = String(b.giong || 'Hải Đăng').slice(0, 40);
+        const nhac = String(b.nhac || 'nhe_nhang').replace(/[^a-z0-9_]/g, '').slice(0, 40) || 'nhe_nhang';
+        const phude = b.phude ? 'bat' : 'tat';
+        const scenes = Math.max(7, Math.round(len / 8));
+        const words = Math.round(len * 3.1);
+
+        if (mode === 'viet' && topic.length < 2 && idea.length < 6) return err('Hãy nhập Chủ đề hoặc Ý tưởng ở Bước 1 trước.');
+        if (mode === 'remix' && oldScript.length < 30) return err('Hãy dán kịch bản vào Bước 2 trước khi nhờ Gemini biến hóa bố cục.');
+
+        const styleSpec = `HỆ THỐNG 9 HÌNH THÁI SÁNG TẠO (100% NỀN GIẤY SÁNG ẤM — TUYỆT ĐỐI KHÔNG DÙNG NỀN ĐEN / ĐẢO CỰC):
+1) tranh (Tranh màu nước toàn khung hòa nền giấy — DÙNG CHO 35–45% SỐ CẢNH KỂ CHUYỆN ĐẮT GIÁ!):
+   Cú pháp HIỆN: @tranh_<ten_khong_dau> | <câu chữ ngắn 4–10 từ có *từ nhấn* / ==highlight==>
+   Khai báo đầu bài: ẢNH: @tranh_<ten> = <mô tả tiếng Anh 14–24 từ về 1 khung cảnh màu nước sáng ấm có chiều sâu, KHÔNG chữ/số/stickman>
+2) lồng chữ (Chữ khổng lồ lồng đồ vật trực tiếp giữa câu kiểu motion graphic):
+   HIỆN: ĐỪNG [@dong_ho_vo] *CHỜ ĐỢI* | HÃY [@la_ban_vang] ==BẮT ĐẦU==
+3) gạch sửa (Cú twist / phản biện mạnh — tự động bật Silence Drop ngắt nhạc 2 giây! Gạch xoẹt đỏ câu sai → viết sửa tay phía dưới):
+   HIỆN: <Quan niệm cũ sai> | <Sự thật sắc bén có *từ nhấn* & ==highlight==>
+   (Có thể thêm 1 đồ vật ở vế 3: ... | @ma_vat)
+4) đường cong (Đồ thị vẽ tay sống có đường kỳ vọng nét đứt + chấm phát sáng):
+   HIỆN: <thung_lung|tang|song|giam|cat_nhau> | <Trục X> -> <Trục Y> | <Điểm ngoặt> -> <Điểm *bứt phá*>
+5) cân nghiêng (Cân bập bênh cơ học động nghiêng theo bên thắng — thay cho bảng so sánh cứng):
+   HIỆN: @vat_nhe : <Bên nhẹ/ảo tưởng> | @vat_nang : <Bên nặng/*thực tế*>
+6) tầng ẩn (Mặt cắt mặt nước gợn sóng: 10% bề nổi trên nước / 90% tầng sâu dưới nước):
+   HIỆN: @vat_noi : <Bề nổi *10%*> | <Tầng ẩn 1> ; <Tầng ẩn 2> ; <Tầng ẩn 3 ==đắt giá==>
+7) hành trình (Con đường nét đứt chữ S có camera bay bám dọc 3–4 cột mốc):
+   HIỆN: @vat_1 : <Chặng 1> | @vat_2 : <Chặng 2> | @vat_3 : <Chặng *đích*>
+8) truyện tranh (2–4 mảnh giấy note dán băng dính washi bật nối tiếp kiểu tạp chí):
+   HIỆN: @vat_1 : <Ý 1> | @vat_2 : <Ý 2> | @vat_3 : <Ý *chốt*>
+9) tỉ lệ (Vòng tròn màu nước đếm số chạy sống 0% -> X%):
+   HIỆN: 85% | <Câu chốt có *từ nhấn* và ==highlight==> | <Chú thích ngắn>
+(Ngoài ra có thể dùng "tiêu đề" 1 lần đầu video và "đơn" tối đa 1–2 lần, KHÔNG lạm dụng!)
+
+LUẬT CHỐNG LẶP CỨNG (BẮT BUỘC TUÂN THỦ):
+- TUYỆT ĐỐI KHÔNG lặp lại cùng 1 kiểu cảnh trong 3 cảnh liên tiếp!
+- Cả video phải dùng ÍT NHẤT 6–8 kiểu hình thái KHÁC NHAU trong danh sách 9 kiểu trên (ưu tiên có 4–6 cảnh "tranh" toàn khung + ít nhất 1 cảnh "gạch sửa" + "lồng chữ" + "đường cong" + "cân nghiêng"/"tầng ẩn"/"hành trình"/"truyện tranh"/"tỉ lệ").
+- Phá nhịp điệu: xen kẽ 3–4 cảnh CỰC NGẮN (4–9 tiếng, ~1.5–2 giây) với các cảnh giải thích sâu 16–24 tiếng (~4–5 giây).
+- Mọi mã @tranh_... (tranh toàn cảnh) và @ma_... (đồ vật đơn lập) mới dùng đều BẮT BUỘC khai báo bằng dòng "ẢNH: @ma = <mô tả tiếng Anh cụ thể, KHÔNG chữ/số/stickman>" ở phần đầu kịch bản.
+- Chỉ bọc 1–2 từ đắt giá trong *...* (tô đỏ + phóng to + vật lý chữ) và 1 cụm ngắn trong ==...== (bút highlight vàng).`;
+
+        const prompt = mode === 'remix'
+          ? `Bạn là Đạo diễn Nghệ thuật Motion Essay hàng đầu (phong cách sổ tay màu nước hiện đại, 100% sáng ấm, KHÔNG nền đen).
+Nhiệm vụ: Giữ nguyên toàn bộ câu LỜI tiếng Việt hay và mạch kể của kịch bản gốc bên dưới (chỉ tách/gọn lại nếu cần tạo nhịp), nhưng ĐẬP BỎ toàn bộ các bố cục lặp đi lặp lại (như đơn / so sánh / danh sách đều tăm tắp) để BIẾN HÓA thành 1 kịch bản đa hình thái cực kỳ sáng tạo, mỗi cảnh một trải nghiệm thị giác bất ngờ!
+
+${styleSpec}
+
+KỊCH BẢN GỐC CẦN BIẾN HÓA:
+${oldScript}
+
+TRẢ VỀ DUY NHẤT TOÀN BỘ KỊCH BẢN MỚI ĐÚNG ĐỊNH DẠNG (bắt đầu từ TÊN:, KHUNG:, GIỌNG:, NHẠC:, PHỤ ĐỀ:, danh sách ẢNH: ..., rồi các khối --- CẢNH: / LỜI: / HIỆN:), KHÔNG giải thích thêm ngoài kịch bản.`
+          : `Bạn là Biên kịch kiêm Đạo diễn Nghệ thuật Motion Essay hàng đầu (phong cách sổ tay màu nước hiện đại, 100% tông sáng ấm, KHÔNG nền đen, KHÔNG stickman).
+Hãy viết kịch bản video tiếng Việt cực cuốn, giàu hình ảnh ẩn dụ cho chủ đề: "${topic || 'theo dàn ý dưới đây'}"
+${idea ? `Ý tưởng / Dàn ý chi tiết:\n${idea}\n` : ''}Độ dài mục tiêu: khoảng ${len} giây (~${scenes} cảnh, tổng lời đọc khoảng ${words} tiếng).
+
+Phần đầu kịch bản BẮT BUỘC ghi đúng:
+TÊN: <Tiêu đề hấp dẫn, gọn>
+KHUNG: ${khung}
+GIỌNG: ${giong}
+NHẠC: ${nhac}
+PHỤ ĐỀ: ${phude}
+(Ngay dưới đây khai báo toàn bộ dòng ẢNH: @tranh_... = ... và ẢNH: @ma_vat = ...)
+
+${styleSpec}
+
+TRẢ VỀ DUY NHẤT TOÀN BỘ KỊCH BẢN ĐÚNG ĐỊNH DẠNG (không giải thích thêm bên ngoài).`;
+
+        const res = await goiGeminiText(env, prompt, t => /---\s*CẢNH\s*:/i.test(t) && /LỜI\s*:/i.test(t) && /HIỆN\s*:/i.test(t), 6500);
+        if (!res.t) return err('Gemini Đạo diễn chưa tạo được kịch bản (' + (res.loi || 'thử lại sau vài giây') + ').', 502);
+        const mCode = res.t.match(/```[a-z]*\n([\s\S]*?)```/i);
+        const script = (mCode ? mCode[1] : res.t).trim();
+        return json({ ok: true, engine: res.engine, script });
       }
       if (p === '/api/gc/goi-y' && req.method === 'POST') {
-        if (!env.AI) return err('Chưa bật Workers AI trên Cloudflare.');
+        if (!env.GEMINI_API_KEY && !env.AI) return err('Chưa bật GEMINI_API_KEY hoặc Workers AI trên Cloudflare.');
         const b = await req.json();
         const loi = String(b.loi || '').trim().slice(0, 600);
         const hien = String(b.hien || '').trim().slice(0, 300);
@@ -673,31 +852,36 @@ Rules:
           if (!m) return null;
           try { const o = JSON.parse(m[0]); return o && o.id && (o.mo_ta_en || o.da_co) ? o : null; } catch { return null; }
         };
-        const rule = forceNew
-          ? `BẮT BUỘC sáng tạo 1 mã đồ vật MỚI (không trùng bất kỳ mã nào trong danh sách kho: ${ds.join(', ')}) thật sát và giàu hình ảnh ẩn dụ với câu LỜI, đặt da_co=false.`
-          : `Nếu trong kho (${ds.join(', ')}) đã có mã KHỚP SÁT 100% với ý chính của câu LỜI thì chọn đúng mã đó (da_co=true); nếu không có hình nào thật sự khớp sát thì sáng tạo 1 mã đồ vật MỚI hoàn toàn sát nội dung (da_co=false).`;
-        const prompt = `Bạn là đạo diễn hình ảnh video giải thích phong cách "Sổ tay vẽ tay" (KHÔNG dùng nhân vật stickman, CHỈ dùng 1 đồ vật/ẩn dụ đơn lập vẽ tay có màu, KHÔNG có chữ/số trong hình).
+        const isSceneMode = kieu === 'tranh';
+        const rule = isSceneMode
+          ? `Đây là cảnh TRANH TOÀN CẢNH ("tranh"): BẮT BUỘC sáng tạo 1 mã tranh mới bắt đầu bằng "tranh_" (VD: tranh_con_duong_suong), đặt da_co=false, mo_ta_en mô tả khung cảnh màu nước rộng 14–22 từ.`
+          : forceNew
+            ? `BẮT BUỘC sáng tạo 1 mã đồ vật MỚI (không trùng kho: ${ds.join(', ')}) thật sát và giàu hình ảnh ẩn dụ với câu LỜI, đặt da_co=false.`
+            : `Nếu trong kho (${ds.join(', ')}) đã có mã KHỚP SÁT 100% với ý chính câu LỜI thì chọn đúng mã đó (da_co=true); nếu không thì sáng tạo 1 mã đồ vật MỚI hoàn toàn sát nội dung (da_co=false).`;
+        const prompt = `Bạn là đạo diễn hình ảnh video giải thích phong cách "Sổ tay vẽ tay" (KHÔNG stickman, KHÔNG chữ/số trong hình).
 Câu LỜI của cảnh (${kieu}): "${loi}"
 Dòng HIỆN hiện tại: "${hien}"
 ${rule}
 Trả về DUY NHẤT 1 JSON hợp lệ (không giải thích thêm ngoài JSON):
-{"da_co":false,"id":"ma_khong_dau_ngan","mo_ta_vi":"mô tả ngắn tiếng Việt 4-10 từ","mo_ta_en":"concise concrete visual description of ONE isolated object in English, max 14 words, no text/letters","ly_do":"giải thích 1 câu ngắn vì sao khớp câu LỜI"}`;
-        const { t, loi: errMsg } = await goiAI(env, prompt, x => !!parseJsonObj(x));
+{"da_co":false,"id":"ma_khong_dau_ngan","mo_ta_vi":"mô tả ngắn tiếng Việt 4-10 từ","mo_ta_en":"concise concrete visual description in English, no text/letters","ly_do":"giải thích 1 câu ngắn vì sao khớp câu LỜI"}`;
+        const { t, loi: errMsg } = await goiGeminiText(env, prompt, x => !!parseJsonObj(x), 800);
         const obj = parseJsonObj(t);
         if (!obj) return err('AI chưa gợi ý được hình phù hợp (' + (errMsg || 'thử bấm lại') + ').', 502);
-        const cleanId = String(obj.id || '').toLowerCase().normalize('NFD').replace(/[\u0300-\u036f]/g, '').replace(/đ/g, 'd').replace(/[^a-z0-9_]+/g, '_').replace(/^_|_$/g, '').slice(0, 36) || 'vat_minh_hoa';
+        let cleanId = String(obj.id || '').toLowerCase().normalize('NFD').replace(/[\u0300-\u036f]/g, '').replace(/đ/g, 'd').replace(/[^a-z0-9_]+/g, '_').replace(/^_|_$/g, '').slice(0, 36) || 'vat_minh_hoa';
+        if (isSceneMode && !/^tranh_/.test(cleanId)) cleanId = 'tranh_' + cleanId.slice(0, 30);
         const inLib = ds.includes(cleanId);
         return json({
           ok: true,
-          da_co: !forceNew && inLib,
+          da_co: !forceNew && !isSceneMode && inLib,
+          loai: isSceneMode ? 'tranh' : 'vat',
           id: cleanId,
           mo_ta_vi: String(obj.mo_ta_vi || cleanId.replace(/_/g, ' ')).slice(0, 120),
-          mo_ta_en: String(obj.mo_ta_en || obj.mo_ta_vi || cleanId.replace(/_/g, ' ')).slice(0, 180),
+          mo_ta_en: String(obj.mo_ta_en || obj.mo_ta_vi || cleanId.replace(/_/g, ' ')).slice(0, 220),
           ly_do: String(obj.ly_do || '').slice(0, 180),
         });
       }
       if (p === '/api/gc/ra-soat' && req.method === 'POST') {
-        if (!env.AI) return err('Chưa bật Workers AI trên Cloudflare.');
+        if (!env.GEMINI_API_KEY && !env.AI) return err('Chưa bật GEMINI_API_KEY hoặc Workers AI trên Cloudflare.');
         const b = await req.json();
         const canh = Array.isArray(b.canh) ? b.canh.slice(0, 28) : [];
         const ds = Array.isArray(b.ds_anh) ? b.ds_anh.map(x => String(x || '').replace(/[^a-z0-9_]/g, '')).filter(Boolean).slice(0, 120) : [];
@@ -717,7 +901,7 @@ ${lines}
 Trả về DUY NHẤT 1 mảng JSON (không chữ ngoài JSON), mỗi phần tử có dạng:
 {"idx":2,"da_co":true,"id":"ma_do_vat","mo_ta_vi":"mô tả ngắn tiếng Việt","mo_ta_en":"concise English visual description of one isolated object, no text","ly_do":"1 câu ngắn vì sao đổi sẽ hay hơn"}
 Nếu thấy mọi cảnh đã ổn hết, trả về [].`;
-        const { t, loi: errMsg } = await goiAI(env, prompt, x => !!parseArr(x));
+        const { t, loi: errMsg } = await goiGeminiText(env, prompt, x => !!parseArr(x), 1800);
         const arr = parseArr(t);
         if (!arr) return err('AI chưa rà soát được (' + (errMsg || 'thử lại sau vài giây') + ').', 502);
         const items = arr.slice(0, 10).map(o => {
