@@ -1325,15 +1325,15 @@ function drawToken(g, tk, cx, cy, boxW, boxH, prog, t, imgs, fontSz = 64, textOp
 // ---------------- đọc kịch bản (Đa hình thái sáng tạo 100% tông sáng ấm, KHÔNG nền đen) ----------------
 const LAYOUT_MAP = {
   // 9 hình thái sáng tạo chủ lực (không lặp template)
-  'tranh': 'tranh', 'toan canh': 'tranh', 'tranh ve': 'tranh', 'minh hoa': 'tranh', 'boi canh': 'tranh',
-  'long chu': 'long_chu', 'chu long hinh': 'long_chu', 'inline': 'long_chu',
-  'gach sua': 'gach_sua', 'gach bo sua': 'gach_sua', 'sua tay': 'gach_sua', 'phan bien': 'gach_sua', 'dao cuc': 'gach_sua', 'twist': 'gach_sua',
+  'tranh': 'tranh', 'toan canh': 'tranh', 'tranh toan canh': 'tranh', 'tranh mau nuoc': 'tranh', 'tranh ve': 'tranh', 'minh hoa': 'tranh', 'boi canh': 'tranh',
+  'long chu': 'long_chu', 'chu long': 'long_chu', 'chu long hinh': 'long_chu', 'inline': 'long_chu',
+  'gach sua': 'gach_sua', 'gach bo sua': 'gach_sua', 'gach bo dinh kien': 'gach_sua', 'gach xoa': 'gach_sua', 'sua tay': 'gach_sua', 'phan bien': 'gach_sua', 'dao cuc': 'gach_sua', 'twist': 'gach_sua',
   'duong cong': 'duong_cong', 'do thi': 'duong_cong', 'bieu do': 'duong_cong',
-  'can nghieng': 'can_nghieng', 'bap benh': 'can_nghieng', 'can bang': 'can_nghieng', 'doi trong': 'can_nghieng',
-  'tang an': 'tang_an', 'mat cat': 'tang_an', 'tang bang': 'tang_an', 'noi chim': 'tang_an',
+  'can nghieng': 'can_nghieng', 'bap benh': 'can_nghieng', 'can bap benh': 'can_nghieng', 'can doi trong': 'can_nghieng', 'can co hoc': 'can_nghieng', 'can bang': 'can_nghieng', 'doi trong': 'can_nghieng',
+  'tang an': 'tang_an', 'mat cat': 'tang_an', 'mat cat tang an': 'tang_an', 'mat cat nuoc': 'tang_an', 'tang bang': 'tang_an', 'noi chim': 'tang_an',
   'hanh trinh': 'hanh_trinh', 'con duong': 'hanh_trinh', 'lo trinh': 'hanh_trinh', 'chang': 'hanh_trinh',
-  'truyen tranh': 'truyen_tranh', 'cat dan': 'truyen_tranh', 'ghi chu': 'truyen_tranh', 'storyboard': 'truyen_tranh', 'note': 'truyen_tranh',
-  'ty le': 'ty_le', 'ti le': 'ty_le', 'vong tron': 'ty_le', 'phan tram': 'ty_le', 'thanh do': 'ty_le',
+  'truyen tranh': 'truyen_tranh', 'cat dan': 'truyen_tranh', 'ghi chu': 'truyen_tranh', 'giay note': 'truyen_tranh', 'washi': 'truyen_tranh', 'storyboard': 'truyen_tranh', 'note': 'truyen_tranh',
+  'ty le': 'ty_le', 'ti le': 'ty_le', 'vong tron': 'ty_le', 'vong tron ti le': 'ty_le', 'vong tron ty le': 'ty_le', 'phan tram': 'ty_le', 'ti le phan tram': 'ty_le', 'ty le phan tram': 'ty_le', 'thanh do': 'ty_le',
   // các bố cục cổ điển (vẫn tương thích 100% kịch bản cũ)
   'tieu de': 'tieu_de', 'chu': 'tieu_de', 'mo dau': 'tieu_de', 'muc': 'tieu_de', 'phan': 'tieu_de', 'thoi quen': 'tieu_de', 'chuong': 'tieu_de',
   'don': 'don', 'canh don': 'don', 'canh': 'don', 'trai phai': 'don', 'hai ben': 'don', 'trich dan': 'don', 'con so': 'don',
@@ -1348,51 +1348,110 @@ const LAYOUT_MAP = {
   'gach bo': 'gach_bo',
 };
 
+const POST_HEADER_MAP = {
+  'bai facebook': 'fb', 'bai fb': 'fb',
+  'bai tiktok': 'tt', 'bai tt': 'tt',
+  'bai youtube': 'yt', 'bai yt': 'yt',
+  'binh luan ghim': 'ghim', 'comment ghim': 'ghim',
+  'chu bia': 'bia',
+  'bai dang': '__wrap__', 'bai dang seo': '__wrap__', 'bai dang va seo': '__wrap__',
+};
+
+function stripKeyMd(s) {
+  return String(s || '')
+    .replace(/^\s*#{1,6}\s+/, '')
+    .replace(/^\s*[-•]\s+/, '')
+    .replace(/^\*\*\s*([^*\n:]{1,32}?)\s*:\s*\*\*\s*/, '$1: ')
+    .replace(/^\*\*\s*([^*\n:]{1,32}?)\s*\*\*\s*:\s*/, '$1: ')
+    .replace(/^\*\*\s*([^*\n:]{1,32}?)\s*\*\*\s*$/, '$1')
+    .replace(/^__\s*([^_\n:]{1,32}?)\s*:?\s*__\s*:?\s*/, '$1: ')
+    .trim();
+}
+
+function cleanImgDesc(s) {
+  return String(s || '').trim().replace(/^["'`“”]+|["'`“”]+$/g, '').trim();
+}
+
 function parse(text) {
   const src = String(text || '').replace(/\r\n/g, '\n').replace(/\r/g, '\n').replace(/^```.*$/gm, '');
-  const kb = { ten: 'Sổ Tay Vẽ Tay', khung: 'ngang', giong: 'Hải Đăng', nhac: 'nhe_nhang', phude: false, canh: [], anh: {}, anhRieng: {}, anhTranh: {}, bao: [] };
+  const kb = {
+    ten: 'Sổ Tay Vẽ Tay', khung: 'ngang', giong: 'Hải Đăng', nhac: 'nhe_nhang', phude: false,
+    canh: [], anh: {}, anhRieng: {}, anhTranh: {},
+    dang: { fb: '', tt: '', yt: '', ghim: '', bia: '' },
+    bao: [],
+  };
   let cur = null;
+  let postKey = null;
   const pushCur = () => {
     if (!cur) return;
-    if (!cur.loi && !cur.hienRaw) return;
+    if (!cur.loi && !cur.hienRaw) { cur = null; return; }
     cur.items = parseHien(cur.kieu, cur.hienRaw, kb.anh, kb.anhRieng, kb.anhTranh, kb.bao, kb.canh.length + 1);
     kb.canh.push(cur);
     cur = null;
   };
   for (const raw of src.split('\n')) {
     const line = raw.trim();
-    if (!line) continue;
-    const mh = line.match(/^[-=*]{2,}\s*(?:CẢNH|CANH)\s*:?\s*(.*)$/i);
+    if (!line) {
+      if (postKey && postKey !== 'bia' && kb.dang[postKey]) kb.dang[postKey] += '\n';
+      continue;
+    }
+    const lineNoBold = line.replace(/\*\*/g, '');
+    const mh = lineNoBold.match(/^[-=*]{2,}\s*(?:CẢNH|CANH)\s*:?\s*(.*)$/i);
     if (mh) {
+      postKey = null;
       pushCur();
       const kRaw = khongDau(mh[1] || 'don').replace(/[^a-z\s]/g, ' ').replace(/\s+/g, ' ').trim();
       cur = { kieu: LAYOUT_MAP[kRaw] || 'don', loi: '', hienRaw: '' };
       continue;
     }
-    const cleanLine = line.replace(/^[-•*]\s*/, '');
-    const bareImg = cleanLine.match(/^@([a-z0-9_]+)\s*=\s*(.+)$/i);
+    // kiểm tra tiêu đề phần bài đăng (BÀI FACEBOOK / BÀI TIKTOK / BÀI YOUTUBE / BÌNH LUẬN GHIM / CHỮ BÌA)
+    const strippedLine = stripKeyMd(line);
+    const postHeadMatch = strippedLine.replace(/^[-=*]{2,}\s*|\s*[-=*]{2,}$/g, '').match(/^([^:\n]{4,28}?)(?:\s*:\s*(.*))?$/);
+    if (postHeadMatch) {
+      const pk = POST_HEADER_MAP[khongDau(postHeadMatch[1]).replace(/[^a-z\s]/g, ' ').replace(/\s+/g, ' ').trim()];
+      if (pk) {
+        pushCur();
+        if (pk === '__wrap__') { postKey = null; continue; }
+        const val = (postHeadMatch[2] || '').trim();
+        if (val) kb.dang[pk] = (kb.dang[pk] ? kb.dang[pk] + '\n' : '') + val;
+        postKey = pk === 'bia' ? null : pk;
+        continue;
+      }
+    }
+    if (postKey) {
+      const cleanedPostLine = /^[*_#-\s]*(?:TIÊU ĐỀ|TIEU DE|MÔ TẢ|MO TA|HASHTAG)\s*[:*_]+/i.test(line)
+        ? strippedLine
+        : line.replace(/^\*\*([^*]+?)\s*:\s*\*\*\s*/, '$1: ').replace(/^\*\*([^*]+?)\*\*\s*:\s*/, '$1: ');
+      kb.dang[postKey] += (kb.dang[postKey] ? '\n' : '') + cleanedPostLine;
+      continue;
+    }
+
+    const cleanLine = strippedLine.replace(/^\*\s+/, '');
+    const bareImg = cleanLine.match(/^@([a-z0-9_]+)\s*[:=]\s*(.+)$/i);
     if (bareImg) {
       const id = bareImg[1].toLowerCase();
-      kb.anh[id] = bareImg[2].trim();
-      if (!OBJECTS.has(id)) kb.anhRieng[id] = bareImg[2].trim();
+      const desc = cleanImgDesc(bareImg[2]);
+      kb.anh[id] = desc;
+      if (!OBJECTS.has(id)) kb.anhRieng[id] = desc;
       if (isFullSceneId(id)) kb.anhTranh[id] = true;
       continue;
     }
-    const mm = cleanLine.match(/^([^:]{2,16}):\s*(.*)$/);
+    const mm = cleanLine.match(/^([^:]{2,18}):\s*(.*)$/);
     if (mm) {
-      const k = khongDau(mm[1]).trim(), v = mm[2].trim();
+      const k = khongDau(mm[1]).replace(/[^a-z\s]/g, ' ').replace(/\s+/g, ' ').trim(), v = mm[2].trim();
       if (!cur) {
-        if (k === 'ten' || k === 'tieu de') kb.ten = v;
+        if (k === 'ten' || k === 'tieu de') { if (v) kb.ten = v.replace(/^\*\*|\*\*$/g, '').trim(); }
         else if (k === 'khung') kb.khung = /doc/.test(khongDau(v)) ? 'doc' : /ca/.test(khongDau(v)) ? 'ca_hai' : 'ngang';
-        else if (k === 'giong') kb.giong = v;
+        else if (k === 'giong') { if (v) kb.giong = v; }
         else if (k === 'nhac') kb.nhac = khongDau(v).replace(/\s+/g, '_') || 'nhe_nhang';
         else if (k === 'phu de') kb.phude = !/^(tat|khong|0|no|off)$/.test(khongDau(v));
         else if (k === 'anh' || k === 'hinh anh' || k === 'tranh') {
           const am = v.match(/^@?([a-z0-9_]+)\s*[:=]\s*(.+)$/i);
           if (am) {
             const id = am[1].toLowerCase();
-            kb.anh[id] = am[2].trim();
-            if (!OBJECTS.has(id)) kb.anhRieng[id] = am[2].trim();
+            const desc = cleanImgDesc(am[2]);
+            kb.anh[id] = desc;
+            if (!OBJECTS.has(id)) kb.anhRieng[id] = desc;
             if (k === 'tranh' || isFullSceneId(id)) kb.anhTranh[id] = true;
           }
         }
@@ -1404,8 +1463,9 @@ function parse(text) {
         const am = v.match(/^@?([a-z0-9_]+)\s*[:=]\s*(.+)$/i);
         if (am) {
           const id = am[1].toLowerCase();
-          kb.anh[id] = am[2].trim();
-          if (!OBJECTS.has(id)) kb.anhRieng[id] = am[2].trim();
+          const desc = cleanImgDesc(am[2]);
+          kb.anh[id] = desc;
+          if (!OBJECTS.has(id)) kb.anhRieng[id] = desc;
           if (k === 'tranh' || isFullSceneId(id)) kb.anhTranh[id] = true;
         }
         continue;
@@ -1414,6 +1474,9 @@ function parse(text) {
     if (cur) cur.loi = (cur.loi ? cur.loi + ' ' : '') + line;
   }
   pushCur();
+  for (const k of Object.keys(kb.dang)) {
+    kb.dang[k] = String(kb.dang[k] || '').replace(/\n{3,}/g, '\n\n').trim();
+  }
   if (!kb.canh.length) kb.bao.push('Chưa thấy cảnh nào (mỗi cảnh bắt đầu bằng "--- CẢNH: ...").');
   return kb;
 }
@@ -2951,6 +3014,58 @@ function bia(ctx, tl, opts = {}) {
   }
 }
 
+// ---------------- tự ghép bài đăng & SEO khi AI chưa viết kèm ----------------
+function baiDang(kb, khungOverride) {
+  const D = (kb && kb.dang) || {};
+  const ten = (kb && kb.ten) || 'Sổ Tay Vẽ Tay';
+  const canh = (kb && kb.canh) || [];
+  const lois = canh.map(c => String(c.loi || '').trim()).filter(Boolean);
+  const fullText = khongDau(ten + ' ' + lois.join(' '));
+  const khung = khungOverride || (kb && kb.khung) || 'ngang';
+  const isDoc = khung === 'doc';
+
+  const hook = lois[0] || ten;
+  const sub = lois[1] || '';
+  const twistScene = canh.find(c => c.kieu === 'gach_sua' && c.loi);
+  const midQuote = (twistScene && twistScene.loi) || lois[Math.floor(lois.length * 0.5)] || '';
+
+  const tags = ['#sotayvetay', '#phattrienbanthan', '#tuduy'];
+  if (/hoc|sach|kien thuc|tri tue|thong minh|iq/.test(fullText)) tags.push('#hoctap', '#kienthuc');
+  if (/thoi quen|ky luat|tri hoan|tap trung|thoi gian/.test(fullText)) tags.push('#thoiquen', '#kyluat');
+  if (/tien|tai chinh|dau tu|giau|ngheo/.test(fullText)) tags.push('#taichinh', '#tuduytaichinh');
+  if (/cong viec|su nghiep|thanh cong|muc tieu|uoc mo|tuong lai/.test(fullText)) tags.push('#thanhcong', '#dongluc');
+  if (/tam ly|cam xuc|ap luc|lo au|sai lam|that bai/.test(fullText)) tags.push('#tamlyhoc', '#baihoccuocsong');
+  if (tags.length < 5) tags.push('#baihoccuocsong', '#kynangsong');
+  const uniqTags = [...new Set(tags)].slice(0, 6);
+  const ytTags = isDoc ? [...uniqTags.slice(0, 5), '#shorts'] : uniqTags;
+
+  const hoi = /hoc|sai lam|ngoc/.test(fullText)
+    ? 'Bạn đã từng ngại hỏi vì sợ người khác nghĩ mình kém chưa? Kể cho mình nghe ở bình luận nhé!'
+    : /tri hoan|hoan hao|thoi quen|ky luat/.test(fullText)
+      ? 'Thói quen nhỏ nào từng giúp bạn thay đổi rõ rệt nhất? Chia sẻ bên dưới nhé!'
+      : /tuong lai|muc tieu|uoc mo|20 nam/.test(fullText)
+        ? 'Điều gì bạn từng chắc chắn 100% trước đây, nhưng giờ lại nghĩ hoàn toàn khác?'
+        : 'Bạn tâm đắc nhất ý nào trong video này? Để lại góc nhìn của bạn ở phần bình luận nhé!';
+
+  const ytTitle = ten.length <= 68 ? ten : (ten.slice(0, 65).replace(/\s+\S*$/, '') + '...');
+  const ytDef = `TIÊU ĐỀ: ${ytTitle}\n\n${hook}${sub ? ' ' + sub : ''}\n\n${midQuote && midQuote !== hook && midQuote !== sub ? midQuote + '\n\n' : ''}Video tóm gọn góc nhìn trực quan theo phong cách Sổ tay vẽ tay để bạn dễ nhớ và áp dụng ngay hôm nay.\n\n${hoi}\nĐăng ký kênh để xem thêm nhiều bài học tư duy ngắn gọn, dễ hiểu.\n\n${ytTags.join(' ')}`;
+
+  const ttCore = `${ten} — ${midQuote && midQuote.length < 95 ? midQuote : hook}`;
+  const ttTrim = ttCore.length > 135 ? ttCore.slice(0, 132).replace(/\s+\S*$/, '') + '...' : ttCore;
+  const ttDef = `${ttTrim}\n\n${uniqTags.slice(0, 5).join(' ')}`;
+
+  const fbDef = `${ten.toUpperCase()}\n\n${hook}\n${sub ? '\n' + sub + '\n' : ''}\n${midQuote && midQuote !== hook && midQuote !== sub ? '“' + midQuote + '”\n\n' : ''}Xem hết video ngắn này để thấy bức tranh trọn vẹn hơn nhé.\n\n${hoi}\n\n${uniqTags.join(' ')}`.replace(/\n{3,}/g, '\n\n');
+
+  return {
+    yt: D.yt || ytDef,
+    tt: D.tt || ttDef,
+    fb: D.fb || fbDef,
+    ghim: D.ghim || hoi,
+    bia: D.bia || '',
+    tuAI: !!(D.yt || D.tt || D.fb),
+  };
+}
+
 const tuDien = () => ({
   do_vat: [...OBJECTS],
   meta: OBJECT_META,
@@ -2963,7 +3078,7 @@ const tuDien = () => ({
 });
 
 window.GC = {
-  parse, build, draw, bia, loiCua, tuDien, isFullSceneId,
+  parse, build, draw, bia, baiDang, loiCua, tuDien, isFullSceneId,
   OBJECTS, OBJECT_DESCS, OBJECT_META, OBJECT_VI, OBJECT_GROUPS,
   matteWhiteCanvas, cropAlphaCanvas,
   POSES: new Set(),

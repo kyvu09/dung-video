@@ -757,14 +757,14 @@ Rules:
         if (!dataUrl) return err('AI chưa trả về ảnh (' + (gemErr || 'thử bấm Vẽ lại sau vài giây') + ').', 502);
         return json({ ok: true, draft: true, id, loai: isScene ? 'tranh' : 'vat', engine, prompt: subj, dataUrl });
       }
-      // ---------- GEMINI AI ART DIRECTOR: Tự viết mới HOẶC biến hóa kịch bản cũ thành đa hình thái sáng tạo (KHÔNG lặp layout, KHÔNG nền đen) ----------
+      // ---------- GEMINI AI ART DIRECTOR: Tự viết mới / biến hóa bố cục / viết bộ bài đăng SEO ----------
       if (p === '/api/gc/dao-dien' && req.method === 'POST') {
         if (!env.GEMINI_API_KEY && !env.AI) return err('Chưa bật GEMINI_API_KEY hoặc Workers AI.');
         const b = await req.json();
-        const mode = b.mode === 'remix' ? 'remix' : 'viet';
+        const mode = b.mode === 'remix' ? 'remix' : (b.mode === 'bai_dang' ? 'bai_dang' : 'viet');
         const topic = String(b.topic || '').trim().slice(0, 260);
         const idea = String(b.idea || '').trim().slice(0, 1800);
-        const oldScript = String(b.script || '').trim().slice(0, 20000);
+        const oldScript = String(b.script || '').trim().slice(0, 24000);
         const len = Math.max(45, Math.min(360, Number(b.len) || 120));
         const khung = ['ngang', 'doc', 'ca_hai'].includes(b.khung) ? b.khung : 'ngang';
         const giong = String(b.giong || 'Hải Đăng').slice(0, 40);
@@ -772,6 +772,51 @@ Rules:
         const phude = b.phude ? 'bat' : 'tat';
         const scenes = Math.max(7, Math.round(len / 8));
         const words = Math.round(len * 3.1);
+
+        const cleanGcOutput = raw => {
+          const mCode = String(raw || '').match(/```[a-z]*\n([\s\S]*?)```/i);
+          let out = (mCode ? mCode[1] : String(raw || '')).replace(/\r\n/g, '\n').trim();
+          out = out
+            .replace(/^#{1,6}\s+(?=(?:TÊN|KHUNG|GIỌNG|NHẠC|PHỤ ĐỀ|ẢNH|BÀI |BÌNH LUẬN GHIM|TIÊU ĐỀ))/gmi, '')
+            .replace(/^\*\*\s*(TÊN|KHUNG|GIỌNG|NHẠC|PHỤ ĐỀ|ẢNH|LỜI|HIỆN|BÀI YOUTUBE|BÀI TIKTOK|BÀI FACEBOOK|BÌNH LUẬN GHIM|TIÊU ĐỀ)\s*:?\s*\*\*\s*:?\s*/gmi, '$1: ')
+            .replace(/^(---\s*)\*\*\s*(CẢNH|CANH)\s*:?\s*\*\*\s*:?\s*/gmi, '$1CẢNH: ')
+            .replace(/^ẢNH:\s*$/gmi, '')
+            .replace(/^((?:ẢNH:\s*)?@[a-z0-9_]+\s*=\s*)["'`“”](.+)["'`“”]\s*$/gmi, '$1$2')
+            .replace(/\n{3,}/g, '\n\n')
+            .trim();
+          return out;
+        };
+
+        const postSpec = `SAU CẢNH CUỐI CÙNG, BẮT BUỘC viết thêm trọn bộ bài đăng & SEO đúng định dạng sau (KHÔNG dùng dấu ** in đậm quanh tên mục):
+BÀI YOUTUBE:
+TIÊU ĐỀ: <dưới 70 ký tự, gợi tò mò tự nhiên, có từ khóa tìm kiếm, không giật tít sai sự thật>
+<mô tả 3–4 câu hấp dẫn chứa từ khóa chính + lời kêu gọi bình luận / đăng ký kênh>
+<5–7 hashtag tiếng Việt không dấu sát chủ đề${khung === 'doc' ? ', kèm #shorts ở cuối' : ''}>
+
+BÀI TIKTOK:
+<1–2 câu mở cuốn hút + 1 câu hỏi ngắn, tổng dưới 160 ký tự, kèm 4–6 hashtag>
+
+BÀI FACEBOOK:
+<80–140 chữ: câu đầu giữ chân ngay lập tức, chia đoạn thoáng kiểu chia sẻ giá trị gần gũi, KHÔNG tiết lộ hết đoạn kết, chốt bằng 1 câu hỏi mở + 4–6 hashtag>
+
+BÌNH LUẬN GHIM: <1 câu hỏi mở thật tự nhiên khiến người xem muốn kể trải nghiệm của họ ngay dưới video>`;
+
+        if (mode === 'bai_dang') {
+          if (oldScript.length < 25) return err('Hãy có kịch bản ở Bước 2 trước khi nhờ Gemini viết bài đăng & SEO.');
+          const postPrompt = `Bạn là chuyên gia Content & YouTube/TikTok/Facebook SEO cho kênh video "Sổ tay vẽ tay" (giáo dục, tư duy, phát triển bản thân).
+Hãy đọc kỹ kịch bản video bên dưới và viết trọn bộ tiêu đề, mô tả, hashtag và bình luận ghim thật cuốn hút, sát 100% nội dung kịch bản (không bịa số liệu hay chi tiết ngoài kịch bản).
+
+${postSpec}
+
+KỊCH BẢN VIDEO:
+${oldScript.slice(0, 14000)}
+
+TRẢ VỀ DUY NHẤT 4 MỤC TRÊN (bắt đầu ngay bằng dòng "BÀI YOUTUBE:"), KHÔNG giải thích thêm bên ngoài, KHÔNG dùng dấu ** in đậm quanh tên mục.`;
+          const res = await goiGeminiText(env, postPrompt, t => /BÀI\s*(?:YOUTUBE|YT|FACEBOOK|FB|TIKTOK)/i.test(t), 2200);
+          if (!res.t) return err('Gemini chưa viết được bài đăng (' + (res.loi || 'thử lại sau vài giây') + ').', 502);
+          const postBlock = cleanGcOutput(res.t);
+          return json({ ok: true, engine: res.engine, postBlock });
+        }
 
         if (mode === 'viet' && topic.length < 2 && idea.length < 6) return err('Hãy nhập Chủ đề hoặc Ý tưởng ở Bước 1 trước.');
         if (mode === 'remix' && oldScript.length < 30) return err('Hãy dán kịch bản vào Bước 2 trước khi nhờ Gemini biến hóa bố cục.');
@@ -799,11 +844,12 @@ Rules:
    HIỆN: 85% | <Câu chốt có *từ nhấn* và ==highlight==> | <Chú thích ngắn>
 (Ngoài ra có thể dùng "tiêu đề" 1 lần đầu video và "đơn" tối đa 1–2 lần, KHÔNG lạm dụng!)
 
-LUẬT CHỐNG LẶP CỨNG (BẮT BUỘC TUÂN THỦ):
+LUẬT CHỐNG LẶP CỨNG & ĐỊNH DẠNG SẠCH (BẮT BUỘC TUÂN THỦ):
 - TUYỆT ĐỐI KHÔNG lặp lại cùng 1 kiểu cảnh trong 3 cảnh liên tiếp!
 - Cả video phải dùng ÍT NHẤT 6–8 kiểu hình thái KHÁC NHAU trong danh sách 9 kiểu trên (ưu tiên có 4–6 cảnh "tranh" toàn khung + ít nhất 1 cảnh "gạch sửa" + "lồng chữ" + "đường cong" + "cân nghiêng"/"tầng ẩn"/"hành trình"/"truyện tranh"/"tỉ lệ").
 - Phá nhịp điệu: xen kẽ 3–4 cảnh CỰC NGẮN (4–9 tiếng, ~1.5–2 giây) với các cảnh giải thích sâu 16–24 tiếng (~4–5 giây).
-- Mọi mã @tranh_... (tranh toàn cảnh) và @ma_... (đồ vật đơn lập) mới dùng đều BẮT BUỘC khai báo bằng dòng "ẢNH: @ma = <mô tả tiếng Anh cụ thể, KHÔNG chữ/số/stickman>" ở phần đầu kịch bản.
+- Mọi mã @tranh_... (tranh toàn cảnh) và @ma_... (đồ vật đơn lập) mới dùng đều BẮT BUỘC khai báo từng dòng dạng "ẢNH: @ma = mô tả tiếng Anh..." ở phần đầu kịch bản (KHÔNG đặt mô tả trong dấu ngoặc kép).
+- TUYỆT ĐỐI KHÔNG dùng dấu ** in đậm quanh TÊN:, KHUNG:, GIỌNG:, NHẠC:, PHỤ ĐỀ:, ẢNH:, CẢNH:, LỜI:, HIỆN:, BÀI YOUTUBE:, BÀI TIKTOK:, BÀI FACEBOOK:, BÌNH LUẬN GHIM:.
 - Chỉ bọc 1–2 từ đắt giá trong *...* (tô đỏ + phóng to + vật lý chữ) và 1 cụm ngắn trong ==...== (bút highlight vàng).`;
 
         const prompt = mode === 'remix'
@@ -812,15 +858,17 @@ Nhiệm vụ: Giữ nguyên toàn bộ câu LỜI tiếng Việt hay và mạch 
 
 ${styleSpec}
 
+${postSpec}
+
 KỊCH BẢN GỐC CẦN BIẾN HÓA:
 ${oldScript}
 
-TRẢ VỀ DUY NHẤT TOÀN BỘ KỊCH BẢN MỚI ĐÚNG ĐỊNH DẠNG (bắt đầu từ TÊN:, KHUNG:, GIỌNG:, NHẠC:, PHỤ ĐỀ:, danh sách ẢNH: ..., rồi các khối --- CẢNH: / LỜI: / HIỆN:), KHÔNG giải thích thêm ngoài kịch bản.`
+TRẢ VỀ DUY NHẤT TOÀN BỘ KỊCH BẢN MỚI KÈM 4 MỤC BÀI ĐĂNG Ở CUỐI (bắt đầu từ TÊN:, KHUNG:, GIỌNG:, NHẠC:, PHỤ ĐỀ:, danh sách ẢNH: ..., các khối --- CẢNH: / LỜI: / HIỆN:, rồi BÀI YOUTUBE / BÀI TIKTOK / BÀI FACEBOOK / BÌNH LUẬN GHIM), KHÔNG giải thích thêm bên ngoài.`
           : `Bạn là Biên kịch kiêm Đạo diễn Nghệ thuật Motion Essay hàng đầu (phong cách sổ tay màu nước hiện đại, 100% tông sáng ấm, KHÔNG nền đen, KHÔNG stickman).
 Hãy viết kịch bản video tiếng Việt cực cuốn, giàu hình ảnh ẩn dụ cho chủ đề: "${topic || 'theo dàn ý dưới đây'}"
 ${idea ? `Ý tưởng / Dàn ý chi tiết:\n${idea}\n` : ''}Độ dài mục tiêu: khoảng ${len} giây (~${scenes} cảnh, tổng lời đọc khoảng ${words} tiếng).
 
-Phần đầu kịch bản BẮT BUỘC ghi đúng:
+Phần đầu kịch bản BẮT BUỘC ghi đúng (KHÔNG dùng dấu ** in đậm):
 TÊN: <Tiêu đề hấp dẫn, gọn>
 KHUNG: ${khung}
 GIỌNG: ${giong}
@@ -830,12 +878,13 @@ PHỤ ĐỀ: ${phude}
 
 ${styleSpec}
 
-TRẢ VỀ DUY NHẤT TOÀN BỘ KỊCH BẢN ĐÚNG ĐỊNH DẠNG (không giải thích thêm bên ngoài).`;
+${postSpec}
 
-        const res = await goiGeminiText(env, prompt, t => /---\s*CẢNH\s*:/i.test(t) && /LỜI\s*:/i.test(t) && /HIỆN\s*:/i.test(t), 6500);
+TRẢ VỀ DUY NHẤT TOÀN BỘ KỊCH BẢN KÈM 4 MỤC BÀI ĐĂNG Ở CUỐI (không giải thích thêm bên ngoài).`;
+
+        const res = await goiGeminiText(env, prompt, t => /---\s*\**\s*CẢNH\s*\**\s*:/i.test(t) && /LỜI\s*\**\s*:/i.test(t) && /HIỆN\s*\**\s*:/i.test(t), 7800);
         if (!res.t) return err('Gemini Đạo diễn chưa tạo được kịch bản (' + (res.loi || 'thử lại sau vài giây') + ').', 502);
-        const mCode = res.t.match(/```[a-z]*\n([\s\S]*?)```/i);
-        const script = (mCode ? mCode[1] : res.t).trim();
+        const script = cleanGcOutput(res.t);
         return json({ ok: true, engine: res.engine, script });
       }
       if (p === '/api/gc/goi-y' && req.method === 'POST') {

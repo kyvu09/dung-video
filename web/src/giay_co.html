@@ -89,6 +89,13 @@
   .refgrid{display:flex;flex-wrap:wrap;gap:4px;margin-top:6px}
   .refgrid code{background:#f1ece1;border-radius:6px;padding:2px 7px;font-size:12px;cursor:pointer}
   .refgrid code:hover{background:#e4ddd0}
+  /* Bước 4: Bài đăng & SEO (YouTube / TikTok / Facebook) */
+  .posttabs{display:flex;gap:6px;margin:10px 0 8px}
+  .posttabs button{flex:1;border:1.5px solid var(--line);background:#fff;border-radius:10px;padding:7px 8px;font:700 13px inherit;color:var(--ink);cursor:pointer;transition:all .15s}
+  .posttabs button.on{background:var(--ink);color:#fff;border-color:var(--ink)}
+  #bai{min-height:190px;font:14px/1.55 -apple-system,"Segoe UI",Roboto,Arial,sans-serif;background:var(--paper)}
+  .ghimrow{display:flex;gap:6px;align-items:center;margin-top:8px}
+  .ghimrow input{flex:1;font-size:13.5px;padding:7px 10px;background:var(--paper)}
 </style>
 </head>
 <body>
@@ -236,7 +243,7 @@
         <div class="row" style="margin-top:10px">
           <div style="flex:1;min-width:140px">
             <label>Khung hình xuất</label>
-            <select id="khung" onchange="saveCfg()">
+            <select id="khung" onchange="saveCfg();if(TL&&TL.kb)syncPostCard(TL.kb)">
               <option value="ngang">Ngang 16:9 (YouTube)</option>
               <option value="doc">Dọc 9:16 (TikTok / Shorts)</option>
               <option value="ca_hai">Cả hai (Ngang + Dọc)</option>
@@ -270,6 +277,37 @@
         <div id="jobBox"></div>
       </div>
 
+      <!-- BƯỚC 4: BÀI ĐĂNG & SEO (Tiêu đề, Mô tả, Hashtag, Bình luận ghim, Ảnh bìa) -->
+      <div class="card" id="postCard">
+        <h2><span>4</span>Bài đăng & SEO</h2>
+        <div class="row" style="justify-content:space-between;margin-bottom:8px">
+          <span class="muted" id="postMeta">Tự động cập nhật từ kịch bản đang mở.</span>
+          <span class="tag" id="postBadge">Tự ghép</span>
+        </div>
+        <div class="row" style="margin-bottom:6px">
+          <button class="btn blue sm" id="genPostBtn" onclick="genPostWithGemini()">✨ Gemini viết bài đăng</button>
+          <button class="btn ghost sm" onclick="copyPostPrompt(this)">Chép lệnh viết bài</button>
+        </div>
+        <div id="postMsg"></div>
+        <div class="posttabs" role="tablist">
+          <button role="tab" data-b="yt" class="on" onclick="setPostTab('yt')">YouTube</button>
+          <button role="tab" data-b="tt" onclick="setPostTab('tt')">TikTok</button>
+          <button role="tab" data-b="fb" onclick="setPostTab('fb')">Facebook</button>
+        </div>
+        <textarea id="bai" rows="9" spellcheck="false" placeholder="Tiêu đề, mô tả và hashtag sẽ hiện sẵn ở đây..." oninput="onEditPost()"></textarea>
+        <div id="baiDem" class="muted" style="margin-top:4px"></div>
+        <label style="margin-top:10px">Bình luận ghim (kêu gọi tương tác)</label>
+        <div class="ghimrow">
+          <input type="text" id="baiGhim" placeholder="Câu hỏi mở để ghim dưới video..." oninput="onEditGhim()">
+          <button class="btn ghost sm" onclick="copyGhim(this)">📌 Chép</button>
+        </div>
+        <div class="row" style="margin-top:10px">
+          <button class="btn teal sm" onclick="copyCurrentPost(this)">📋 Chép bài này</button>
+          <button class="btn ghost sm" onclick="downloadCover(true)">🖼 Tải bìa 16:9</button>
+          <button class="btn ghost sm" onclick="downloadCover(false)">📱 Tải bìa 9:16</button>
+        </div>
+      </div>
+
       <div class="card">
         <h2>Phim Sổ tay vẽ tay đã dựng</h2>
         <div class="ds" id="dsList"><p class="muted">Đang tải...</p></div>
@@ -292,6 +330,8 @@ let IMG_OBJ = {};            // id -> Image
 let DRAFTS = new Map();      // id -> { desc, mattedUrl, ext, seed, prompt, busy, err }
 let SCENE_DRAFT = null;      // { sceneIdx, id, da_co, mo_ta_vi, mo_ta_en, ly_do, mattedUrl, ext, seed }
 let POLL_TM = null;
+let POST_TAB = 'yt', POST_DATA = { yt: '', tt: '', fb: '', ghim: '', tuAI: false }, POST_KEY = '';
+let DS_ITEMS = [];
 
 async function api(path, opt = {}) {
   const r = await fetch(path, { ...opt, headers: { 'content-type': 'application/json', ...(opt.headers || {}) } });
@@ -424,7 +464,23 @@ ${creativeLayouts}
 
 ${assetSection}
 
-TRẢ VỀ TOÀN BỘ KỊCH BẢN TRONG MỘT KHỐI MÃ DUY NHẤT, không giải thích thêm bên ngoài.`;
+SAU CẢNH CUỐI CÙNG, viết thêm 4 mục đăng bài (KHÔNG dùng dấu ** in đậm quanh tên mục):
+BÀI YOUTUBE:
+TIÊU ĐỀ: <dưới 70 ký tự, gợi tò mò, chuẩn SEO tìm kiếm>
+<mô tả 3–4 câu hấp dẫn chứa từ khóa + lời kêu gọi bình luận>
+<5–7 hashtag${$('khung').value === 'doc' ? ', kèm #shorts' : ''}>
+
+BÀI TIKTOK:
+<1–2 câu mở cực hút, dưới 160 ký tự, kèm 4–6 hashtag>
+
+BÀI FACEBOOK:
+<80–140 chữ chia đoạn thoáng, không lộ kết, chốt bằng 1 câu hỏi mở + 4–6 hashtag>
+
+BÌNH LUẬN GHIM: <1 câu hỏi mở kích thích người xem bình luận>
+
+LƯU Ý ĐỊNH DẠNG SẠCH: KHÔNG dùng dấu ** in đậm quanh TÊN:, KHUNG:, GIỌNG:, NHẠC:, PHỤ ĐỀ:, ẢNH:, CẢNH:, LỜI:, HIỆN:, BÀI YOUTUBE:, BÀI TIKTOK:, BÀI FACEBOOK:, BÌNH LUẬN GHIM: và KHÔNG đặt mô tả ảnh sau dấu = trong ngoặc kép.
+
+TRẢ VỀ TOÀN BỘ KỊCH BẢN KÈM 4 MỤC BÀI ĐĂNG TRONG MỘT KHỐI MÃ DUY NHẤT, không giải thích thêm bên ngoài.`;
 }
 
 async function geminiDirect(mode) {
@@ -1108,7 +1164,149 @@ function parseAndDraw() {
     if (SAVED_FILES.has(id) && !IMG_OBJ[id]) loadImgObj(id, `/gc/anh/${SAVED_FILES.get(id)}`);
   }
   renderImgPanel();
+  syncPostCard(kb);
   drawNow();
+}
+
+// ---------------- Bước 4: Bài đăng & SEO (YouTube / TikTok / Facebook / Bình luận ghim / Ảnh bìa) ----------------
+function syncPostCard(kb, force = false) {
+  if (!window.GC || !window.GC.baiDang || !kb) return;
+  const khung = $('khung') ? $('khung').value : kb.khung;
+  const fresh = window.GC.baiDang(kb, khung);
+  const key = JSON.stringify([kb.ten, khung, kb.dang && kb.dang.yt, kb.dang && kb.dang.tt, kb.dang && kb.dang.fb, kb.dang && kb.dang.ghim]);
+  if (force || key !== POST_KEY) {
+    POST_KEY = key;
+    POST_DATA = { ...fresh };
+    if ($('bai')) $('bai').value = POST_DATA[POST_TAB] || '';
+    if ($('baiGhim')) $('baiGhim').value = POST_DATA.ghim || '';
+  }
+  if ($('postMeta')) $('postMeta').innerHTML = `Bài đăng cho: <b>${esc(kb.ten)}</b>`;
+  if ($('postBadge')) {
+    $('postBadge').textContent = POST_DATA.tuAI ? '✨ AI đã viết' : 'Tự ghép từ kịch bản';
+    $('postBadge').className = 'tag ' + (POST_DATA.tuAI ? 'ok' : 'draft');
+  }
+  updatePostStats();
+}
+
+function setPostTab(k) {
+  POST_TAB = k;
+  document.querySelectorAll('.posttabs button').forEach(b => b.classList.toggle('on', b.dataset.b === k));
+  if ($('bai')) $('bai').value = POST_DATA[k] || '';
+  updatePostStats();
+}
+
+function onEditPost() {
+  POST_DATA[POST_TAB] = $('bai').value;
+  updatePostStats();
+}
+
+function onEditGhim() {
+  POST_DATA.ghim = $('baiGhim').value;
+}
+
+function updatePostStats() {
+  if (!$('baiDem') || !$('bai')) return;
+  const t = $('bai').value || '';
+  const tags = (t.match(/#[\p{L}\d_]+/gu) || []).length;
+  if (POST_TAB === 'yt') {
+    const td = ((t.match(/TIÊU ĐỀ\s*:\s*(.*)/i) || [])[1] || '').trim();
+    const lenNote = td
+      ? (td.length > 100 ? `<b style="color:var(--red)">Tiêu đề ${td.length}/100 (quá giới hạn YouTube!)</b>` : td.length > 70 ? `<b style="color:#b45309">Tiêu đề ${td.length} ký tự (nên ≤70 để không bị cắt)</b>` : `Tiêu đề <b>${td.length}/70</b> ký tự ✓`)
+      : 'Gợi ý: giữ dòng đầu dạng <code>TIÊU ĐỀ: ...</code>';
+    $('baiDem').innerHTML = `${lenNote} · ${tags} hashtag · ${t.length} ký tự`;
+  } else if (POST_TAB === 'tt') {
+    const wNote = t.length > 220 ? `<b style="color:#b45309">${t.length} ký tự (hơi dài cho TikTok)</b>` : `<b>${t.length}</b> ký tự ✓`;
+    $('baiDem').innerHTML = `${wNote} · ${tags} hashtag`;
+  } else {
+    const words = t.trim() ? t.trim().split(/\s+/).length : 0;
+    $('baiDem').innerHTML = `<b>${words}</b> chữ · ${tags} hashtag`;
+  }
+}
+
+async function copyTextBtn(text, btn, okLabel = '✓ Đã chép') {
+  if (!text) return;
+  try { await navigator.clipboard.writeText(text); }
+  catch (e) { const ta = document.createElement('textarea'); ta.value = text; document.body.append(ta); ta.select(); document.execCommand('copy'); ta.remove(); }
+  if (btn) {
+    const old = btn.textContent;
+    btn.textContent = okLabel;
+    setTimeout(() => btn.textContent = old, 1500);
+  }
+}
+function copyCurrentPost(btn) { copyTextBtn($('bai').value, btn); }
+function copyGhim(btn) { copyTextBtn($('baiGhim').value || POST_DATA.ghim, btn, '✓ Đã chép'); }
+
+function copyPostPrompt(btn) {
+  const script = $('kb').value.trim();
+  if (!script) return alert('Chưa có kịch bản ở Bước 2.');
+  const isDoc = $('khung').value === 'doc';
+  const promptTxt = `Dựa vào kịch bản video "Sổ tay vẽ tay" bên dưới, hãy viết trọn bộ tiêu đề, mô tả, hashtag và bình luận ghim chuẩn SEO, đúng định dạng sau (KHÔNG dùng dấu ** in đậm quanh tên mục):
+
+BÀI YOUTUBE:
+TIÊU ĐỀ: <dưới 70 ký tự, gợi tò mò, chuẩn tìm kiếm>
+<mô tả 3–4 câu hấp dẫn + câu hỏi tương tác>
+<5–7 hashtag${isDoc ? ', kèm #shorts' : ''}>
+
+BÀI TIKTOK:
+<1–2 câu mở cực hút, dưới 160 ký tự, kèm 4–6 hashtag>
+
+BÀI FACEBOOK:
+<80–140 chữ chia đoạn thoáng, không tiết lộ kết, chốt bằng 1 câu hỏi mở + 4–6 hashtag>
+
+BÌNH LUẬN GHIM: <1 câu hỏi mở kích thích người xem bình luận>
+
+KỊCH BẢN:
+${script}`;
+  copyTextBtn(promptTxt, btn, '✓ Đã chép lệnh');
+  $('postMsg').innerHTML = '<div class="ok">Đã chép câu lệnh viết bài! Dán vào ChatGPT/Gemini rồi dán kết quả vào cuối ô kịch bản Bước 2.</div>';
+}
+
+function replacePostBlockInScript(script, postBlock) {
+  const clean = String(script || '').replace(/\r\n/g, '\n');
+  const cutRx = /(?:^|\n+)\s*(?:[-=*#*\s]*(?:BÀI ĐĂNG(?:\s*&?\s*SEO)?|BÀI YOUTUBE|BÀI YT|BÀI TIKTOK|BÀI FACEBOOK|BÀI FB|BÌNH LUẬN GHIM|CHỮ BÌA)\b[^\n]*[\s\S]*)$/i;
+  const base = clean.replace(cutRx, '').trimEnd();
+  return base + '\n\n' + String(postBlock || '').trim();
+}
+
+async function genPostWithGemini() {
+  const script = $('kb').value.trim();
+  if (script.length < 25) return alert('Hãy có kịch bản ở Bước 2 trước khi viết bài đăng.');
+  const btn = $('genPostBtn');
+  const old = btn.textContent;
+  btn.disabled = true;
+  btn.textContent = '⏳ Gemini đang viết bài...';
+  $('postMsg').innerHTML = '<div class="ok"><span class="spin"></span>Gemini đang viết Tiêu đề, Mô tả, Hashtag cho YouTube · TikTok · Facebook & Bình luận ghim...</div>';
+  try {
+    const r = await api('/api/gc/dao-dien', {
+      method: 'POST',
+      body: JSON.stringify({ mode: 'bai_dang', script, khung: $('khung').value, topic: $('topic').value.trim() }),
+    });
+    $('kb').value = replacePostBlockInScript(script, r.postBlock);
+    POST_KEY = '';
+    parseAndDraw();
+    $('postMsg').innerHTML = `<div class="ok">✨ <b>${esc(r.engine || 'Gemini')}</b> đã viết xong trọn bộ YouTube · TikTok · Facebook · Bình luận ghim và lưu kèm vào cuối kịch bản!</div>`;
+  } catch (e) {
+    $('postMsg').innerHTML = `<div class="warn">${esc(e.message)}</div>`;
+  }
+  btn.disabled = false;
+  btn.textContent = old;
+}
+
+function downloadCover(isWide) {
+  if (!window.GC || !TL) return alert('Chưa có kịch bản để xuất ảnh bìa.');
+  const c = document.createElement('canvas');
+  c.width = isWide ? 1920 : 1080;
+  c.height = isWide ? 1080 : 1920;
+  window.GC.bia(c.getContext('2d', { alpha: false }), TL, { imgs: IMG_OBJ });
+  const slug = normVi((TL.kb && TL.kb.ten) || 'so_tay_ve_tay').replace(/[^a-z0-9]+/g, '_').replace(/^_|_$/g, '') || 'so_tay_ve_tay';
+  c.toBlob(blob => {
+    if (!blob) return;
+    const a = document.createElement('a');
+    a.href = URL.createObjectURL(blob);
+    a.download = `${slug}_bia_${isWide ? '16x9' : '9x16'}.jpg`;
+    document.body.append(a); a.click(); a.remove();
+    setTimeout(() => URL.revokeObjectURL(a.href), 30000);
+  }, 'image/jpeg', 0.93);
 }
 
 function jumpScene(i) {
@@ -1247,14 +1445,24 @@ async function watchJob(id) {
 async function loadDs() {
   try {
     const { items, an } = await api(window.dsUrl ? window.dsUrl('/api/gc/ds') : '/api/gc/ds');
-    $('dsList').innerHTML = items.length ? items.map(it => `<div class="item">
+    DS_ITEMS = items || [];
+    $('dsList').innerHTML = DS_ITEMS.length ? DS_ITEMS.map((it, idx) => `<div class="item">
       <img src="/gc/v/${it.id}/bia" loading="lazy">
       <div class="t"><b>${esc(it.title || it.id)}</b><br>
         <span class="muted">${new Date(it.at).toLocaleString('vi-VN')} · ${Math.round(it.seconds || 0)}s</span><br>
-        <a href="/gc/v/${it.id}">Xem</a> · <a href="/gc/v/${it.id}/tai">Tải</a>${it.file_doc ? ` · <a href="/gc/v/${it.id}/doc">Bản dọc</a> · <a href="/gc/v/${it.id}/doc_tai">Tải dọc</a>` : ''} · <a href="/gc/v/${it.id}/bia">Bìa</a> · <button onclick="delPhim('${it.id}')" style="border:0;background:none;color:var(--red);cursor:pointer;padding:0">Xóa</button>
+        <a href="/gc/v/${it.id}">Xem</a> · <a href="/gc/v/${it.id}/tai">Tải</a>${it.file_doc ? ` · <a href="/gc/v/${it.id}/doc">Bản dọc</a> · <a href="/gc/v/${it.id}/doc_tai">Tải dọc</a>` : ''} · <a href="/gc/v/${it.id}/bia">Bìa</a>${it.script ? ` · <button onclick="openSavedPost(${idx})" style="border:0;background:none;color:var(--blue);cursor:pointer;padding:0;font-weight:600">Bài đăng</button>` : ''} · <button onclick="delPhim('${it.id}')" style="border:0;background:none;color:var(--red);cursor:pointer;padding:0">Xóa</button>
       </div></div>`).join('') : '<p class="muted">Chưa có phim nào trong 2 ngày gần đây.</p>';
     window.nutCu && window.nutCu($('dsList'), an, loadDs);
   } catch (e) { $('dsList').innerHTML = `<div class="warn">${esc(e.message)}</div>`; }
+}
+
+function openSavedPost(idx) {
+  const it = DS_ITEMS[idx];
+  if (!it || !it.script) return;
+  $('kb').value = it.script;
+  POST_KEY = '';
+  parseAndDraw();
+  $('postCard').scrollIntoView({ behavior: 'smooth', block: 'start' });
 }
 
 async function delPhim(id) {
