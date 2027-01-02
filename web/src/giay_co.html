@@ -104,6 +104,8 @@
   .webitem img{width:100%;height:100%;object-fit:cover;display:block}
   .webitem .srcbadge{position:absolute;top:4px;left:4px;font-size:10px;font-weight:700;padding:1px 6px;border-radius:999px;background:rgba(36,48,60,.82);color:#fff}
   .webitem .srcbadge.px{background:rgba(46,155,136,.92)}
+  .webitem .srcbadge.un{background:rgba(15,23,42,.90)}
+  .webitem .srcbadge.pb{background:rgba(22,163,74,.92)}
   .webitem .srcbadge.wk{background:rgba(76,114,196,.92)}
   .webitem .webcap{position:absolute;left:0;right:0;bottom:0;padding:3px 5px;font-size:10px;color:#fff;background:linear-gradient(transparent,rgba(0,0,0,.72));white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
 </style>
@@ -356,7 +358,7 @@ let SCENE_DRAFT = null;      // { sceneIdx, id, da_co, mo_ta_vi, mo_ta_en, ly_do
 let POLL_TM = null;
 let POST_TAB = 'yt', POST_DATA = { yt: '', tt: '', fb: '', ghim: '', tuAI: false }, POST_KEY = '';
 let DS_ITEMS = [];
-let PEXELS_ON = false;
+let PEXELS_ON = false, PIXABAY_ON = false, UNSPLASH_ON = false;
 let WEB_SEARCH_STATE = { target: '', id: '', sceneIdx: -1, q: '', qEn: '', nguon: 'tat_ca', loading: false, saving: '', items: [], err: '', warns: [] };
 
 async function api(path, opt = {}) {
@@ -585,10 +587,12 @@ async function refreshSavedImgs() {
     const d = await api('/api/gc/anh');
     SAVED_FILES = new Map((d.co || []).map(x => [x.id, x.file]));
     PEXELS_ON = !!d.pexels;
+    PIXABAY_ON = !!d.pixabay;
+    UNSPLASH_ON = !!d.unsplash;
     if ($('imgEngineNote')) {
-      const webTag = PEXELS_ON
-        ? '🔍 Tìm ảnh thật: <b>Pexels + Openverse + Wikimedia</b> đã bật sẵn.'
-        : '🔍 Tìm ảnh thật: <b>Openverse + Wikimedia</b> chạy miễn phí ngay (có thể gắn thêm <code>PEXELS_API_KEY</code> miễn phí sau).';
+      const activeSrcs = [UNSPLASH_ON && 'Unsplash', PIXABAY_ON && 'Pixabay', PEXELS_ON && 'Pexels', 'Openverse', 'Wikimedia'].filter(Boolean).join(' + ');
+      const extraHint = (!PIXABAY_ON && !UNSPLASH_ON) ? ' (thêm <code>PIXABAY_API_KEY</code> hoặc <code>UNSPLASH_ACCESS_KEY</code> miễn phí để mở kho ảnh đời sống xịn hơn)' : '';
+      const webTag = `🔍 Tìm ảnh thật: <b>${activeSrcs}</b>.${extraHint}`;
       $('imgEngineNote').innerHTML = (d.gemini_img
         ? '✨ Đang bật <b>Gemini Image + Cloudflare Flux</b>.'
         : '✨ <b>Miễn phí 100% (không cần Google Billing):</b> Gemini Text viết prompt tả thực + Cloudflare Flux vẽ ảnh.') + '<br>' + webTag;
@@ -1145,24 +1149,27 @@ function pickForCurrentScene(id) {
 function renderWebSearchInner() {
   const st = WEB_SEARCH_STATE;
   const srcs = [
-    ['tat_ca', 'Tất cả'],
-    ['pexels', PEXELS_ON ? 'Pexels ✓' : 'Pexels (chưa gắn key)'],
-    ['openverse', 'Openverse'],
-    ['wikimedia', 'Wikimedia'],
+    ['tat_ca', 'Tất cả', true, ''],
+    ['unsplash', UNSPLASH_ON ? 'Unsplash ✓' : 'Unsplash (+key)', UNSPLASH_ON, 'Lấy Access Key miễn phí tại unsplash.com/developers rồi thêm secret UNSPLASH_ACCESS_KEY vào Cloudflare Worker.'],
+    ['pixabay', PIXABAY_ON ? 'Pixabay ✓' : 'Pixabay (+key)', PIXABAY_ON, 'Đăng nhập pixabay.com rồi vào pixabay.com/api/docs/ chép ngay API key miễn phí, thêm secret PIXABAY_API_KEY vào Cloudflare Worker.'],
+    ['openverse', 'Openverse', true, ''],
+    ['wikimedia', 'Wikimedia', true, ''],
   ];
-  const srcBtns = srcs.map(([k, lbl]) => {
-    const dis = k === 'pexels' && !PEXELS_ON;
-    return `<button class="chip ${st.nguon === k ? 'on' : ''}" style="padding:3px 8px;font-size:11.5px;${dis ? 'opacity:.5' : ''}" ${dis ? 'title="Thêm secret PEXELS_API_KEY miễn phí trên Cloudflare để bật Pexels"' : ''} onclick="${dis ? "alert('Để bật Pexels: tạo key miễn phí tại pexels.com/api rồi thêm secret PEXELS_API_KEY vào Cloudflare Worker. Hiện Openverse + Wikimedia đã dùng được ngay!')" : `setWebSource('${k}')`}">${esc(lbl)}</button>`;
+  if (PEXELS_ON) srcs.splice(3, 0, ['pexels', 'Pexels ✓', true, '']);
+  const srcBtns = srcs.map(([k, lbl, on, tip]) => {
+    const dis = !on;
+    return `<button class="chip ${st.nguon === k ? 'on' : ''}" style="padding:3px 8px;font-size:11.5px;${dis ? 'opacity:.52' : ''}" ${dis ? `title="${esc(tip)}"` : ''} onclick="${dis ? `alert('${tip.replace(/'/g, '')}')` : `setWebSource('${k}')`}">${esc(lbl)}</button>`;
   }).join('');
+  const activeNames = [UNSPLASH_ON && 'Unsplash', PIXABAY_ON && 'Pixabay', PEXELS_ON && 'Pexels', 'Openverse', 'Wikimedia'].filter(Boolean).join(' · ');
   const gridHtml = st.loading
-    ? `<p class="muted" style="margin:8px 0"><span class="spin"></span>Đang dịch từ khóa & tìm ảnh thật trên ${PEXELS_ON ? 'Pexels · Openverse · Wikimedia' : 'Openverse · Wikimedia'}...</p>`
+    ? `<p class="muted" style="margin:8px 0"><span class="spin"></span>Đang dịch từ khóa & tìm ảnh thật trên ${activeNames}...</p>`
     : st.saving
       ? `<p class="ok" style="margin:8px 0"><span class="spin"></span>${esc(st.saving)}</p>`
       : st.err
         ? `<div class="warn">${esc(st.err)}</div>`
         : st.items.length
           ? `<div class="webgrid">${st.items.map((it, idx) => {
-              const cls = it.src === 'Pexels' ? 'px' : (it.src === 'Wikimedia' ? 'wk' : '');
+              const cls = it.src === 'Unsplash' ? 'un' : it.src === 'Pixabay' ? 'pb' : it.src === 'Pexels' ? 'px' : (it.src === 'Wikimedia' ? 'wk' : '');
               return `<div class="webitem" title="${esc(it.title + ' · ' + it.src + ' (' + it.lic + ') — bấm để chọn dùng ngay')}" onclick="pickWebPhoto(${idx})">
                 <img src="${esc(it.thumb)}" alt="${esc(it.title)}" loading="lazy" referrerpolicy="no-referrer">
                 <span class="srcbadge ${cls}">${esc(it.src)}</span>
@@ -1255,6 +1262,8 @@ async function runWebSearch(manual) {
       body: JSON.stringify({ q: st.q, ngu_canh, id: st.id, loai, nguon: st.nguon, manual: !!manual }),
     });
     PEXELS_ON = !!r.pexels_on;
+    PIXABAY_ON = !!r.pixabay_on;
+    UNSPLASH_ON = !!r.unsplash_on;
     st.qEn = r.query_en || st.q;
     st.items = r.items || [];
     st.warns = r.warns || [];

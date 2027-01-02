@@ -634,6 +634,8 @@ export default {
           gemini_img: env.GEMINI_IMAGE_ENABLED === '1',
           flux_free: !!env.AI,
           pexels: !!env.PEXELS_API_KEY,
+          pixabay: !!env.PIXABAY_API_KEY,
+          unsplash: !!env.UNSPLASH_ACCESS_KEY,
         });
       }
       if (p === '/api/gc/anh' && req.method === 'POST') {
@@ -810,7 +812,7 @@ Rules:
         const nguCanh = String(b.ngu_canh || '').trim().slice(0, 420);
         const id = String(b.id || '').toLowerCase().replace(/[^a-z0-9_]/g, '_').slice(0, 40);
         const isScene = b.loai === 'tranh' || /^(tranh|canh|boi_canh)_/i.test(id);
-        const nguon = ['tat_ca', 'pexels', 'openverse', 'wikimedia'].includes(b.nguon) ? b.nguon : 'tat_ca';
+        const nguon = ['tat_ca', 'unsplash', 'pixabay', 'pexels', 'openverse', 'wikimedia'].includes(b.nguon) ? b.nguon : 'tat_ca';
         const manual = !!b.manual;
         if (!rawQ && !nguCanh && !id) return err('Nhập từ khóa hoặc chọn cảnh có lời đọc để tìm ảnh.');
 
@@ -865,7 +867,48 @@ Rules:
         };
 
         const pexelsOn = !!env.PEXELS_API_KEY;
+        const pixabayOn = !!env.PIXABAY_API_KEY;
+        const unsplashOn = !!env.UNSPLASH_ACCESS_KEY;
         const warns = [];
+
+        const runUnsplash = async () => {
+          if (!unsplashOn || (nguon !== 'tat_ca' && nguon !== 'unsplash')) return [];
+          const ori = isScene ? '&orientation=landscape' : '';
+          const r = await fetchJsonTimeout(`https://api.unsplash.com/search/photos?query=${encodeURIComponent(qEn)}&per_page=8${ori}&content_filter=high`, {
+            Authorization: `Client-ID ${env.UNSPLASH_ACCESS_KEY}`,
+            'Accept-Version': 'v1',
+          });
+          if (!r.ok || !r.data) { warns.push('Unsplash tạm thời không phản hồi (' + r.status + ')'); return []; }
+          return (r.data.results || []).map(u => ({
+            src: 'Unsplash',
+            thumb: (u.urls && (u.urls.small || u.urls.thumb)) || '',
+            full: (u.urls && (u.urls.regular || u.urls.small)) || '',
+            fallback: (u.urls && u.urls.small) || '',
+            w: u.width || 0,
+            h: u.height || 0,
+            title: String(u.alt_description || u.description || qEn).slice(0, 90),
+            author: String((u.user && u.user.name) || '').slice(0, 50),
+            lic: 'Unsplash Free',
+          })).filter(x => x.thumb && x.full);
+        };
+
+        const runPixabay = async () => {
+          if (!pixabayOn || (nguon !== 'tat_ca' && nguon !== 'pixabay')) return [];
+          const ori = isScene ? '&orientation=horizontal' : '';
+          const r = await fetchJsonTimeout(`https://pixabay.com/api/?key=${encodeURIComponent(env.PIXABAY_API_KEY)}&q=${encodeURIComponent(qEn)}&image_type=photo&safesearch=true&per_page=8${ori}`, UA);
+          if (!r.ok || !r.data) { warns.push('Pixabay tạm thời không phản hồi (' + r.status + ')'); return []; }
+          return (r.data.hits || []).map(h => ({
+            src: 'Pixabay',
+            thumb: h.webformatURL || h.previewURL || '',
+            full: h.largeImageURL || h.webformatURL || '',
+            fallback: h.webformatURL || '',
+            w: h.imageWidth || 0,
+            h: h.imageHeight || 0,
+            title: String(h.tags || qEn).slice(0, 90),
+            author: String(h.user || '').slice(0, 50),
+            lic: 'Pixabay Free',
+          })).filter(x => x.thumb && x.full);
+        };
 
         const runPexels = async () => {
           if (!pexelsOn || (nguon !== 'tat_ca' && nguon !== 'pexels')) return [];
@@ -940,13 +983,13 @@ Rules:
           return list.slice(0, 8).map(({ mime, ...rest }) => rest);
         };
 
-        const [px, ov, wk] = await Promise.all([runPexels(), runOpenverse(), runWiki()]);
+        const [un, pb, px, ov, wk] = await Promise.all([runUnsplash(), runPixabay(), runPexels(), runOpenverse(), runWiki()]);
         // xen kẽ kết quả từ các nguồn để người dùng xem đa dạng ngay hàng đầu
         const items = [];
         const seen = new Set();
-        const maxLen = Math.max(px.length, ov.length, wk.length);
-        for (let i = 0; i < maxLen && items.length < 18; i++) {
-          for (const bucket of [px, ov, wk]) {
+        const maxLen = Math.max(un.length, pb.length, px.length, ov.length, wk.length);
+        for (let i = 0; i < maxLen && items.length < 20; i++) {
+          for (const bucket of [un, pb, px, ov, wk]) {
             const it = bucket[i];
             if (it && !seen.has(it.full)) {
               seen.add(it.full);
@@ -954,7 +997,12 @@ Rules:
             }
           }
         }
-        return json({ ok: true, query_en: qEn, pexels_on: pexelsOn, counts: { pexels: px.length, openverse: ov.length, wikimedia: wk.length }, items, warns });
+        return json({
+          ok: true, query_en: qEn,
+          unsplash_on: unsplashOn, pixabay_on: pixabayOn, pexels_on: pexelsOn,
+          counts: { unsplash: un.length, pixabay: pb.length, pexels: px.length, openverse: ov.length, wikimedia: wk.length },
+          items, warns,
+        });
       }
       // ---------- PROXY TẢI ẢNH THẬT AN TOÀN (chống CORS trình duyệt + chặn SSRF nội bộ) ----------
       if (p === '/api/gc/tai-anh-mang' && req.method === 'POST') {
