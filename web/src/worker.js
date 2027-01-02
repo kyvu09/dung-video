@@ -633,6 +633,7 @@ export default {
           gemini: !!env.GEMINI_API_KEY,
           gemini_img: env.GEMINI_IMAGE_ENABLED === '1',
           flux_free: !!env.AI,
+          pexels: !!env.PEXELS_API_KEY,
         });
       }
       if (p === '/api/gc/anh' && req.method === 'POST') {
@@ -801,6 +802,211 @@ Rules:
         }
         if (!dataUrl) return err('AI chưa trả về ảnh (' + (gemErr || 'thử bấm Vẽ lại sau vài giây') + ').', 502);
         return json({ ok: true, draft: true, id, loai: isScene ? 'tranh' : 'vat', phong_cach: phongCach, engine, prompt: subj, dataUrl });
+      }
+      // ---------- TÌM ẢNH THẬT SẠCH BẢN QUYỀN (Pexels nếu có key + Openverse + Wikimedia Commons miễn phí) ----------
+      if (p === '/api/gc/tim-anh' && req.method === 'POST') {
+        const b = await req.json();
+        const rawQ = String(b.q || '').trim().slice(0, 260);
+        const nguCanh = String(b.ngu_canh || '').trim().slice(0, 420);
+        const id = String(b.id || '').toLowerCase().replace(/[^a-z0-9_]/g, '_').slice(0, 40);
+        const isScene = b.loai === 'tranh' || /^(tranh|canh|boi_canh)_/i.test(id);
+        const nguon = ['tat_ca', 'pexels', 'openverse', 'wikimedia'].includes(b.nguon) ? b.nguon : 'tat_ca';
+        const manual = !!b.manual;
+        if (!rawQ && !nguCanh && !id) return err('Nhập từ khóa hoặc chọn cảnh có lời đọc để tìm ảnh.');
+
+        const hasViAccent = s => /[àáảãạăằắẳẵặâầấẩẫậèéẻẽẹêềếểễệìíỉĩịòóỏõọôồốổỗộơờớởỡợùúủũụưừứửữựỳýỷỹỵđ]/i.test(s);
+        const hasViAscii = s => /\b(nguoi|khong|chiec|canh|trong|truoc|sau|dang|nhung|mot|nhieu|duoc|nhu|voi|cho|khi|nay|thay|hoc|lam|viec|cuoc|doi|suy|nghi|tien|bac|sach|tranh|duong|ban|khuya|dem|sang|ca|phe|dien|thoai|sinh|vien|van|phong)\b/i.test(s);
+        const cleanKw = s => String(s || '')
+          .replace(/[“”"'`•*#]/g, ' ')
+          .split(/\r?\n/).map(x => x.trim()).filter(Boolean)
+          .map(x => x.replace(/^(query|keywords?|search|output)\s*:\s*/i, '').replace(/[.,;:!?]+$/g, '').trim())
+          .find(x => x.length >= 2 && x.length <= 72 && !hasViAccent(x)) || '';
+
+        let qEn = rawQ;
+        const looksLongPrompt = rawQ.split(/\s+/).length > 6 || /\b(watercolor|illustration|documentary|35mm|pastel|studio\s*cutout)\b/i.test(rawQ);
+        const needAiKw = (!rawQ && (nguCanh || id))
+          || hasViAccent(rawQ)
+          || hasViAscii(rawQ)
+          || (!manual && looksLongPrompt);
+
+        if (needAiKw && (env.GEMINI_API_KEY || env.AI)) {
+          const kwPrompt = `Convert this Vietnamese/mixed video scene into ONE short, ultra-effective English stock photo search query (2 to 4 concrete words ONLY).
+${rawQ ? `User input: "${rawQ}"` : ''}
+${nguCanh ? `Scene narration: "${nguCanh}"` : ''}
+${id ? `Scene ID: ${id.replace(/_/g, ' ')}` : ''}
+
+Rules:
+- Output ONLY 2 to 4 plain ASCII English search words for finding a real photograph (e.g. "student laptop night", "albert einstein portrait", "coffee desk notebook", "person running rain", "office meeting discussion").
+- If a real person, historical figure, landmark, or book/science concept is mentioned, use their exact English name!
+- NO camera jargon (no "35mm", "cinematic", "watercolor", "photo", "4k"), NO punctuation, NO quotes, NO explanation.`;
+          const tr = await goiGeminiText(env, kwPrompt, t => !!cleanKw(t), 120);
+          const got = cleanKw(tr.t);
+          if (got) qEn = got;
+        }
+        if (!qEn || hasViAccent(qEn)) {
+          qEn = (rawQ || id.replace(/_/g, ' ')).normalize('NFD').replace(/[\u0300-\u036f]/g, '').replace(/đ/gi, 'd').replace(/[^a-z0-9\s]+/gi, ' ').trim();
+        }
+        qEn = qEn.replace(/\s{2,}/g, ' ').trim().slice(0, 70);
+        if (!qEn) return err('Không tạo được từ khóa tìm ảnh, hãy gõ vài từ khóa ngắn.');
+
+        const UA = { 'User-Agent': 'DungVideoEditorial/1.0 (https://github.com/kyvu09/dung-video)' };
+        const fetchJsonTimeout = async (url, headers = {}, ms = 6500) => {
+          const ac = new AbortController();
+          const tm = setTimeout(() => ac.abort(), ms);
+          try {
+            const r = await fetch(url, { headers, signal: ac.signal });
+            if (!r.ok) return { ok: false, status: r.status, data: null };
+            return { ok: true, status: r.status, data: await r.json().catch(() => null) };
+          } catch (e) {
+            return { ok: false, status: 0, data: null };
+          } finally {
+            clearTimeout(tm);
+          }
+        };
+
+        const pexelsOn = !!env.PEXELS_API_KEY;
+        const warns = [];
+
+        const runPexels = async () => {
+          if (!pexelsOn || (nguon !== 'tat_ca' && nguon !== 'pexels')) return [];
+          const ori = isScene ? '&orientation=landscape' : '';
+          const r = await fetchJsonTimeout(`https://api.pexels.com/v1/search?query=${encodeURIComponent(qEn)}&per_page=8${ori}`, { Authorization: env.PEXELS_API_KEY });
+          if (!r.ok || !r.data) { warns.push('Pexels tạm thời không phản hồi (' + r.status + ')'); return []; }
+          return (r.data.photos || []).map(ph => ({
+            src: 'Pexels',
+            thumb: (ph.src && (ph.src.medium || ph.src.large)) || '',
+            full: (ph.src && (ph.src.large2x || ph.src.large || ph.src.original)) || '',
+            fallback: (ph.src && ph.src.medium) || '',
+            w: ph.width || 0,
+            h: ph.height || 0,
+            title: String(ph.alt || qEn).slice(0, 90),
+            author: String(ph.photographer || '').slice(0, 50),
+            lic: 'Pexels Free',
+          })).filter(x => x.thumb && x.full);
+        };
+
+        const runOpenverse = async () => {
+          if (nguon !== 'tat_ca' && nguon !== 'openverse') return [];
+          const r = await fetchJsonTimeout(`https://api.openverse.org/v1/images/?q=${encodeURIComponent(qEn)}&page_size=10&mature=false`, UA);
+          if (!r.ok || !r.data) {
+            if (r.status === 429) warns.push('Openverse tạm giới hạn tốc độ');
+            return [];
+          }
+          return (r.data.results || [])
+            .filter(x => x && x.url && !/\.svg($|\?)/i.test(x.url) && (!x.width || x.width >= 380))
+            .map(x => ({
+              src: 'Openverse',
+              thumb: x.thumbnail || x.url,
+              full: x.url,
+              fallback: x.thumbnail || '',
+              w: x.width || 0,
+              h: x.height || 0,
+              title: String(x.title || qEn).slice(0, 90),
+              author: String(x.creator || x.source || '').slice(0, 50),
+              lic: 'CC-' + String(x.license || 'by').toUpperCase(),
+            }))
+            .slice(0, 8);
+        };
+
+        const runWiki = async () => {
+          if (nguon !== 'tat_ca' && nguon !== 'wikimedia') return [];
+          const queryWiki = async qs => {
+            const url = `https://commons.wikimedia.org/w/api.php?action=query&generator=search&gsrnamespace=6&gsrsearch=${encodeURIComponent(qs)}&gsrlimit=10&prop=imageinfo&iiprop=url|size|mime&iiurlwidth=960&format=json`;
+            const r = await fetchJsonTimeout(url, UA);
+            if (!r.ok || !r.data || !r.data.query || !r.data.query.pages) return [];
+            return Object.values(r.data.query.pages)
+              .map(pg => {
+                const ii = (pg.imageinfo && pg.imageinfo[0]) || {};
+                return {
+                  src: 'Wikimedia',
+                  mime: ii.mime || '',
+                  thumb: ii.thumburl || ii.url || '',
+                  full: ii.thumburl || ii.url || '',
+                  fallback: ii.url || '',
+                  w: ii.width || 0,
+                  h: ii.height || 0,
+                  title: String(pg.title || '').replace(/^File:/i, '').replace(/\.[^.]+$/, '').replace(/_/g, ' ').slice(0, 90),
+                  author: 'Wikimedia Commons',
+                  lic: 'CC / Public',
+                };
+              })
+              .filter(x => /^image\/(jpeg|png|webp)$/i.test(x.mime) && x.w >= 450 && x.thumb);
+          };
+          let list = await queryWiki(qEn);
+          const words = qEn.split(/\s+/).filter(Boolean);
+          if (!list.length && words.length > 2) {
+            list = await queryWiki(words.slice(0, 2).join(' '));
+          }
+          return list.slice(0, 8).map(({ mime, ...rest }) => rest);
+        };
+
+        const [px, ov, wk] = await Promise.all([runPexels(), runOpenverse(), runWiki()]);
+        // xen kẽ kết quả từ các nguồn để người dùng xem đa dạng ngay hàng đầu
+        const items = [];
+        const seen = new Set();
+        const maxLen = Math.max(px.length, ov.length, wk.length);
+        for (let i = 0; i < maxLen && items.length < 18; i++) {
+          for (const bucket of [px, ov, wk]) {
+            const it = bucket[i];
+            if (it && !seen.has(it.full)) {
+              seen.add(it.full);
+              items.push(it);
+            }
+          }
+        }
+        return json({ ok: true, query_en: qEn, pexels_on: pexelsOn, counts: { pexels: px.length, openverse: ov.length, wikimedia: wk.length }, items, warns });
+      }
+      // ---------- PROXY TẢI ẢNH THẬT AN TOÀN (chống CORS trình duyệt + chặn SSRF nội bộ) ----------
+      if (p === '/api/gc/tai-anh-mang' && req.method === 'POST') {
+        const b = await req.json();
+        const candidates = [b.url, b.fallback].map(u => String(u || '').trim()).filter(Boolean);
+        if (!candidates.length) return err('Thiếu đường dẫn ảnh.');
+        const isSafePublicHttps = raw => {
+          let u;
+          try { u = new URL(raw); } catch { return false; }
+          if (u.protocol !== 'https:') return false;
+          if (u.port && u.port !== '443') return false;
+          const h = u.hostname.toLowerCase();
+          if (!h || h === 'localhost' || h.endsWith('.local') || h.endsWith('.internal') || h.startsWith('[') || h.includes(':')) return false;
+          if (/^(127\.|10\.|0\.|169\.254\.|192\.168\.|172\.(1[6-9]|2\d|3[01])\.)/.test(h)) return false;
+          return true;
+        };
+        const toB64 = buf => {
+          const u8 = new Uint8Array(buf);
+          let bin = '';
+          const CHUNK = 0x8000;
+          for (let i = 0; i < u8.length; i += CHUNK) {
+            bin += String.fromCharCode.apply(null, u8.subarray(i, i + CHUNK));
+          }
+          return btoa(bin);
+        };
+        let lastReason = 'không tải được ảnh từ nguồn này';
+        for (const target of candidates) {
+          if (!isSafePublicHttps(target)) { lastReason = 'URL không hợp lệ'; continue; }
+          const ac = new AbortController();
+          const tm = setTimeout(() => ac.abort(), 9000);
+          try {
+            const r = await fetch(target, {
+              headers: { 'User-Agent': 'DungVideoEditorial/1.0 (https://github.com/kyvu09/dung-video)', Accept: 'image/webp,image/jpeg,image/png,image/*;q=0.8' },
+              redirect: 'follow',
+              signal: ac.signal,
+            });
+            clearTimeout(tm);
+            if (!r.ok) { lastReason = 'nguồn trả mã ' + r.status; continue; }
+            if (r.url && !isSafePublicHttps(r.url)) { lastReason = 'đích chuyển hướng không hợp lệ'; continue; }
+            const ctRaw = String(r.headers.get('content-type') || '').toLowerCase();
+            const mCt = ctRaw.match(/image\/(jpeg|jpg|png|webp)/);
+            if (!mCt) { lastReason = 'tệp không phải ảnh JPG/PNG/WebP'; continue; }
+            const buf = await r.arrayBuffer();
+            if (buf.byteLength < 600 || buf.byteLength > 7_500_000) { lastReason = 'kích thước ảnh không phù hợp'; continue; }
+            const mime = mCt[1] === 'jpg' ? 'image/jpeg' : `image/${mCt[1]}`;
+            return json({ ok: true, dataUrl: `data:${mime};base64,${toB64(buf)}`, bytes: buf.byteLength });
+          } catch (e) {
+            clearTimeout(tm);
+            lastReason = 'hết thời gian chờ nguồn ảnh';
+          }
+        }
+        return err('Không lấy được ảnh này (' + lastReason + ') — hãy bấm chọn tấm khác trong danh sách.', 502);
       }
       // ---------- GEMINI AI ART DIRECTOR: Tự viết mới / biến hóa bố cục / viết bộ bài đăng SEO ----------
       if (p === '/api/gc/dao-dien' && req.method === 'POST') {

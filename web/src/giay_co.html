@@ -96,6 +96,16 @@
   #bai{min-height:190px;font:14px/1.55 -apple-system,"Segoe UI",Roboto,Arial,sans-serif;background:var(--paper)}
   .ghimrow{display:flex;gap:6px;align-items:center;margin-top:8px}
   .ghimrow input{flex:1;font-size:13.5px;padding:7px 10px;background:var(--paper)}
+  /* Tìm ảnh thật (Pexels + Openverse + Wikimedia) */
+  .webbox{margin-top:8px;padding:10px;border-radius:12px;background:#fff;border:1.5px solid var(--teal)}
+  .webgrid{display:grid;grid-template-columns:repeat(auto-fill,minmax(108px,1fr));gap:7px;margin-top:8px;max-height:260px;overflow:auto;padding-right:2px}
+  .webitem{position:relative;border-radius:9px;overflow:hidden;border:1.5px solid var(--line);background:var(--paper);cursor:pointer;aspect-ratio:16/10;transition:transform .12s,border-color .12s}
+  .webitem:hover{border-color:var(--teal);transform:translateY(-1px)}
+  .webitem img{width:100%;height:100%;object-fit:cover;display:block}
+  .webitem .srcbadge{position:absolute;top:4px;left:4px;font-size:10px;font-weight:700;padding:1px 6px;border-radius:999px;background:rgba(36,48,60,.82);color:#fff}
+  .webitem .srcbadge.px{background:rgba(46,155,136,.92)}
+  .webitem .srcbadge.wk{background:rgba(76,114,196,.92)}
+  .webitem .webcap{position:absolute;left:0;right:0;bottom:0;padding:3px 5px;font-size:10px;color:#fff;background:linear-gradient(transparent,rgba(0,0,0,.72));white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
 </style>
 </head>
 <body>
@@ -240,11 +250,13 @@
           </div>
           <div class="loi" id="scLoi"></div>
           <div class="row">
+            <button class="btn teal sm" id="scWebBtn" onclick="openSceneWebSearch()">🔍 Tìm ảnh thật</button>
             <button class="btn blue sm" id="scMatchBtn" onclick="aiMatchCurrentScene(false)">✨ AI tìm / vẽ hình khớp câu này</button>
             <button class="btn ghost sm" id="scDrawNewBtn" onclick="aiMatchCurrentScene(true)">🎨 Bắt buộc vẽ mới</button>
             <button class="btn ghost sm" onclick="toggleScenePicker()">🔄 Đổi từ kho</button>
           </div>
           <div id="scStatus"></div>
+          <div id="scWebBox" class="webbox hide"></div>
           <div id="scDraftArea"></div>
           <div id="scPicker" class="picker hide">
             <input type="search" id="scPickSearch" placeholder="Gõ tìm đồ vật (VD: băng, núi, lửa, cờ, tiền...)" oninput="renderScenePicker()" style="font-size:13px;padding:6px 9px">
@@ -344,6 +356,8 @@ let SCENE_DRAFT = null;      // { sceneIdx, id, da_co, mo_ta_vi, mo_ta_en, ly_do
 let POLL_TM = null;
 let POST_TAB = 'yt', POST_DATA = { yt: '', tt: '', fb: '', ghim: '', tuAI: false }, POST_KEY = '';
 let DS_ITEMS = [];
+let PEXELS_ON = false;
+let WEB_SEARCH_STATE = { target: '', id: '', sceneIdx: -1, q: '', qEn: '', nguon: 'tat_ca', loading: false, saving: '', items: [], err: '', warns: [] };
 
 async function api(path, opt = {}) {
   const r = await fetch(path, { ...opt, headers: { 'content-type': 'application/json', ...(opt.headers || {}) } });
@@ -570,10 +584,14 @@ async function refreshSavedImgs() {
   try {
     const d = await api('/api/gc/anh');
     SAVED_FILES = new Map((d.co || []).map(x => [x.id, x.file]));
+    PEXELS_ON = !!d.pexels;
     if ($('imgEngineNote')) {
-      $('imgEngineNote').innerHTML = d.gemini_img
-        ? '✨ Đang bật <b>Gemini Image + Cloudflare Flux</b> — tự viết prompt tả thực sát câu chuyện theo phong cách đang chọn (VOX / Ảnh thật / Màu nước).'
-        : '✨ <b>Miễn phí 100% (không cần Google Billing):</b> Gemini Text tự viết prompt <b>tả thực sát câu chuyện</b> + <b>Cloudflare Flux</b> vẽ ảnh (chuyển ngay giữa <b>✂️ VOX Cắt dán</b> và <b>📷 Ảnh chân thực</b> ở trên!).';
+      const webTag = PEXELS_ON
+        ? '🔍 Tìm ảnh thật: <b>Pexels + Openverse + Wikimedia</b> đã bật sẵn.'
+        : '🔍 Tìm ảnh thật: <b>Openverse + Wikimedia</b> chạy miễn phí ngay (có thể gắn thêm <code>PEXELS_API_KEY</code> miễn phí sau).';
+      $('imgEngineNote').innerHTML = (d.gemini_img
+        ? '✨ Đang bật <b>Gemini Image + Cloudflare Flux</b>.'
+        : '✨ <b>Miễn phí 100% (không cần Google Billing):</b> Gemini Text viết prompt tả thực + Cloudflare Flux vẽ ảnh.') + '<br>' + webTag;
     }
     for (const [id, file] of SAVED_FILES.entries()) loadImgObj(id, `/gc/anh/${file}`);
     renderVatTabs();
@@ -751,12 +769,15 @@ function renderImgPanel() {
     const actionsHtml = hasDraftImg && !draft.busy
       ? `<button class="btn teal sm" onclick="approveDraft('${id}')">✅ Lưu vào kho</button>
          <button class="btn blue sm" onclick="aiDraftOne('${id}')">↻ Vẽ lại</button>
+         <button class="btn ghost sm" onclick="openRowWebSearch('${id}')">🔍 Tìm ảnh thật</button>
          <button class="btn ghost sm" onclick="discardDraft('${id}')">✕ Bỏ nháp</button>`
       : `<button class="btn blue sm" ${draft && draft.busy ? 'disabled' : ''} onclick="aiDraftOne('${id}')">✨ AI vẽ nháp</button>
+         <button class="btn teal sm" onclick="openRowWebSearch('${id}')">🔍 Tìm ảnh thật</button>
          <label class="btn ghost sm" style="margin:0;cursor:pointer">📁 Tải ảnh<input type="file" accept="image/*" style="display:none" onchange="uploadFor('${id}', this)"></label>`;
     const isScene = isFullSceneImg(id);
     const kindBadge = isScene ? '<span class="tag ok" style="margin-left:4px">🎨 Tranh 16:9</span>' : '';
     const engBadge = draft && draft.engine ? `<span class="muted" style="font-size:11px">· ${esc(draft.engine.includes('gemini') ? 'Gemini' : 'Flux')}</span>` : '';
+    const rowWebOpen = WEB_SEARCH_STATE.target === 'row' && WEB_SEARCH_STATE.id === id;
     return `<div class="imgrow">
       ${src ? `<div class="thumb ${draft ? 'draft' : ''}" style="${isScene ? 'width:112px;height:70px;padding:2px' : ''}"><img src="${src}" alt="${id}" style="${isScene ? 'object-fit:cover;border-radius:8px' : ''}"></div>` : `<div class="ph">@${id}<br>${isScene ? 'Tranh 16:9' : 'Chưa có'}</div>`}
       <div class="meta">
@@ -764,9 +785,10 @@ function renderImgPanel() {
           <span><b>@${id}</b>${kindBadge} ${engBadge}</span>
           ${statusHtml}
         </div>
-        <input type="text" id="desc-${id}" value="${desc}" placeholder="${isScene ? 'Mô tả khung cảnh màu nước sáng ấm (Việt/Anh)...' : 'Mô tả ngắn 1 đồ vật (Việt/Anh) — AI tự viết prompt...'}" style="font-size:13px;padding:6px 8px;margin-bottom:6px">
+        <input type="text" id="desc-${id}" value="${desc}" placeholder="${isScene ? 'Mô tả khung cảnh đời thực (Việt/Anh)...' : 'Mô tả ngắn 1 đồ vật (Việt/Anh)...'}" style="font-size:13px;padding:6px 8px;margin-bottom:6px">
         <div class="row">${actionsHtml}</div>
         ${draft && draft.err ? `<div class="warn" style="margin-top:6px">${esc(draft.err)}</div>` : ''}
+        ${rowWebOpen ? `<div class="webbox" id="rowWebBox">${renderWebSearchInner()}</div>` : ''}
       </div>
     </div>`;
   }).join('');
@@ -984,6 +1006,7 @@ function updateSceneEditor(ci) {
   if (ACTIVE_SCENE !== ci) {
     ACTIVE_SCENE = ci;
     if (SCENE_DRAFT && SCENE_DRAFT.sceneIdx !== ci) { SCENE_DRAFT = null; $('scDraftArea').innerHTML = ''; $('scStatus').innerHTML = ''; }
+    if (WEB_SEARCH_STATE.target === 'scene' && WEB_SEARCH_STATE.sceneIdx !== ci) closeWebSearch();
     $('scPicker').classList.add('hide');
   }
   const c = TL.canh[ci];
@@ -1116,6 +1139,167 @@ function pickForCurrentScene(id) {
   replaceSceneObjectInScript(ACTIVE_SCENE, id, '');
   $('scPicker').classList.add('hide');
   $('scStatus').innerHTML = `<div class="ok">Đã đổi Cảnh #${ACTIVE_SCENE + 1} sang <b>${esc(id)}</b>!</div>`;
+}
+
+// ---------------- 🔍 TÌM ẢNH THẬT SẠCH BẢN QUYỀN (Wikimedia + Openverse + Pexels) ----------------
+function renderWebSearchInner() {
+  const st = WEB_SEARCH_STATE;
+  const srcs = [
+    ['tat_ca', 'Tất cả'],
+    ['pexels', PEXELS_ON ? 'Pexels ✓' : 'Pexels (chưa gắn key)'],
+    ['openverse', 'Openverse'],
+    ['wikimedia', 'Wikimedia'],
+  ];
+  const srcBtns = srcs.map(([k, lbl]) => {
+    const dis = k === 'pexels' && !PEXELS_ON;
+    return `<button class="chip ${st.nguon === k ? 'on' : ''}" style="padding:3px 8px;font-size:11.5px;${dis ? 'opacity:.5' : ''}" ${dis ? 'title="Thêm secret PEXELS_API_KEY miễn phí trên Cloudflare để bật Pexels"' : ''} onclick="${dis ? "alert('Để bật Pexels: tạo key miễn phí tại pexels.com/api rồi thêm secret PEXELS_API_KEY vào Cloudflare Worker. Hiện Openverse + Wikimedia đã dùng được ngay!')" : `setWebSource('${k}')`}">${esc(lbl)}</button>`;
+  }).join('');
+  const gridHtml = st.loading
+    ? `<p class="muted" style="margin:8px 0"><span class="spin"></span>Đang dịch từ khóa & tìm ảnh thật trên ${PEXELS_ON ? 'Pexels · Openverse · Wikimedia' : 'Openverse · Wikimedia'}...</p>`
+    : st.saving
+      ? `<p class="ok" style="margin:8px 0"><span class="spin"></span>${esc(st.saving)}</p>`
+      : st.err
+        ? `<div class="warn">${esc(st.err)}</div>`
+        : st.items.length
+          ? `<div class="webgrid">${st.items.map((it, idx) => {
+              const cls = it.src === 'Pexels' ? 'px' : (it.src === 'Wikimedia' ? 'wk' : '');
+              return `<div class="webitem" title="${esc(it.title + ' · ' + it.src + ' (' + it.lic + ') — bấm để chọn dùng ngay')}" onclick="pickWebPhoto(${idx})">
+                <img src="${esc(it.thumb)}" alt="${esc(it.title)}" loading="lazy" referrerpolicy="no-referrer">
+                <span class="srcbadge ${cls}">${esc(it.src)}</span>
+                <span class="webcap">${esc(it.title)}</span>
+              </div>`;
+            }).join('')}</div>`
+          : `<p class="muted" style="margin:8px 0">Chưa thấy ảnh khớp từ khóa này — thử gõ 2–3 từ ngắn hơn (VD: <i>làm việc khuya</i>, <i>coffee desk</i>, <i>Einstein</i>).</p>`;
+  return `
+    <div class="row" style="justify-content:space-between;margin-bottom:6px">
+      <b style="font-size:13px">🔍 Tìm ảnh thật sạch bản quyền</b>
+      <button class="btn ghost sm" style="padding:2px 8px;font-size:12px" onclick="closeWebSearch()">Đóng</button>
+    </div>
+    <div class="row" style="gap:5px">
+      <input type="search" id="webSearchInput" value="${esc(st.q)}" placeholder="Gõ tiếng Việt hoặc tiếng Anh (VD: học khuya, Einstein, bàn làm việc...)" style="flex:1;font-size:13px;padding:6px 9px" onkeydown="if(event.key==='Enter'){event.preventDefault();runWebSearch(true)}">
+      <button class="btn teal sm" onclick="runWebSearch(true)">Tìm</button>
+    </div>
+    <div class="row" style="margin-top:6px;gap:4px">${srcBtns}</div>
+    ${st.qEn && !st.loading ? `<div class="muted" style="font-size:11.5px;margin-top:5px">Từ khóa tìm: <code>${esc(st.qEn)}</code> · Bấm vào 1 ảnh để tự tải & lưu kho ngay.</div>` : ''}
+    ${gridHtml}
+  `;
+}
+
+function paintWebSearchBox() {
+  if (WEB_SEARCH_STATE.target === 'scene') {
+    const el = $('scWebBox');
+    if (el) {
+      el.classList.remove('hide');
+      el.innerHTML = renderWebSearchInner();
+    }
+  } else if (WEB_SEARCH_STATE.target === 'row') {
+    const el = $('rowWebBox');
+    if (el) el.innerHTML = renderWebSearchInner();
+    else renderImgPanel();
+  }
+}
+
+function closeWebSearch() {
+  WEB_SEARCH_STATE.target = '';
+  WEB_SEARCH_STATE.id = '';
+  WEB_SEARCH_STATE.sceneIdx = -1;
+  if ($('scWebBox')) $('scWebBox').classList.add('hide');
+  renderImgPanel();
+}
+
+function setWebSource(src) {
+  WEB_SEARCH_STATE.nguon = src;
+  runWebSearch(true);
+}
+
+function openSceneWebSearch() {
+  if (!TL || ACTIVE_SCENE < 0 || !TL.canh[ACTIVE_SCENE]) return;
+  const ci = ACTIVE_SCENE, c = TL.canh[ci];
+  const curId = getFirstObjectInScene(c);
+  const anhMap = (TL && TL.kb && TL.kb.anh) || {};
+  const initQ = (curId && anhMap[curId] && !/watercolor/i.test(anhMap[curId])) ? anhMap[curId] : (c.loi || '').slice(0, 90);
+  $('scPicker').classList.add('hide');
+  WEB_SEARCH_STATE = {
+    target: 'scene', id: curId || '', sceneIdx: ci,
+    q: initQ, qEn: '', nguon: WEB_SEARCH_STATE.nguon || 'tat_ca',
+    loading: false, saving: '', items: [], err: '', warns: [],
+  };
+  paintWebSearchBox();
+  runWebSearch(false);
+}
+
+function openRowWebSearch(id) {
+  const desc = ($('desc-' + id) ? $('desc-' + id).value : ((TL && TL.kb && TL.kb.anh && TL.kb.anh[id]) || id.replace(/_/g, ' '))).trim();
+  WEB_SEARCH_STATE = {
+    target: 'row', id, sceneIdx: -1,
+    q: desc, qEn: '', nguon: WEB_SEARCH_STATE.nguon || 'tat_ca',
+    loading: false, saving: '', items: [], err: '', warns: [],
+  };
+  renderImgPanel();
+  runWebSearch(false);
+}
+
+async function runWebSearch(manual) {
+  const st = WEB_SEARCH_STATE;
+  if (!st.target) return;
+  const inp = $('webSearchInput');
+  if (inp) st.q = inp.value.trim();
+  const c = st.target === 'scene' && TL && TL.canh[st.sceneIdx];
+  const ngu_canh = c ? (c.loi || '') : getContextForImg(st.id);
+  const loai = (c && c.kieu === 'tranh') || isFullSceneImg(st.id) ? 'tranh' : 'vat';
+  st.loading = true; st.err = ''; st.saving = '';
+  paintWebSearchBox();
+  try {
+    const r = await api('/api/gc/tim-anh', {
+      method: 'POST',
+      body: JSON.stringify({ q: st.q, ngu_canh, id: st.id, loai, nguon: st.nguon, manual: !!manual }),
+    });
+    PEXELS_ON = !!r.pexels_on;
+    st.qEn = r.query_en || st.q;
+    st.items = r.items || [];
+    st.warns = r.warns || [];
+  } catch (e) {
+    st.err = e.message;
+    st.items = [];
+  }
+  st.loading = false;
+  paintWebSearchBox();
+}
+
+async function pickWebPhoto(idx) {
+  const st = WEB_SEARCH_STATE;
+  const it = st.items && st.items[idx];
+  if (!it) return;
+  const builtins = (window.GC && window.GC.OBJECTS) || new Set();
+  const c = st.target === 'scene' && TL && TL.canh[st.sceneIdx];
+  let targetId = st.id;
+  const needAssignScene = st.target === 'scene' && (!targetId || builtins.has(targetId));
+  if (!targetId || builtins.has(targetId)) {
+    const slug = normVi(st.qEn || it.title || 'anh_that').replace(/[^a-z0-9]+/g, '_').replace(/^_|_$/g, '').slice(0, 24) || ('anh_' + (st.sceneIdx + 1));
+    targetId = ((c && c.kieu === 'tranh') ? 'tranh_' : 'anh_') + slug;
+  }
+  st.saving = `Đang tải ảnh từ ${it.src} & lưu vào kho @${targetId}...`;
+  st.err = '';
+  paintWebSearchBox();
+  try {
+    const px = await api('/api/gc/tai-anh-mang', { method: 'POST', body: JSON.stringify({ url: it.full, fallback: it.fallback || it.thumb }) });
+    const prep = await matteDataUrl(px.dataUrl, false, true);
+    const saved = await api('/api/gc/anh', { method: 'POST', body: JSON.stringify({ id: targetId, b64: prep.dataUrl, ext: prep.ext }) });
+    SAVED_FILES.set(targetId, saved.file);
+    DRAFTS.delete(targetId);
+    loadImgObj(targetId, prep.dataUrl);
+    renderVatTabs(); renderVatGallery();
+    if (st.target === 'scene' && st.sceneIdx >= 0) {
+      if (needAssignScene) replaceSceneObjectInScript(st.sceneIdx, targetId, st.qEn || it.title);
+      else drawNow();
+      $('scStatus').innerHTML = `<div class="ok">✅ Đã gắn ảnh thật từ <b>${esc(it.src)}</b> vào Cảnh #${st.sceneIdx + 1} (<b>@${esc(targetId)}</b>)!</div>`;
+    }
+    closeWebSearch();
+  } catch (e) {
+    st.saving = '';
+    st.err = e.message;
+    paintWebSearchBox();
+  }
 }
 
 // ---------------- Nút "🤖 Rà soát khớp hình cả kịch bản" (Bước 2) ----------------
