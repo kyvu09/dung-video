@@ -263,7 +263,7 @@ def dung(job, out):
 
     with sync_playwright() as p:
         b, pg, loi_js = mo_trang(p)
-        kb = pg.evaluate('s=>{window.kb=GC.parse(s);return {ten:kb.ten,khung:kb.khung,giong:kb.giong,nhac:kb.nhac,phude:kb.phude,anh:Object.keys(kb.anh||{}),bao:kb.bao,loi:GC.loiCua(kb)}}', job['script'])
+        kb = pg.evaluate('s=>{window.kb=GC.parse(s);return {ten:kb.ten,khung:kb.khung,phong_cach:kb.phong_cach,giong:kb.giong,nhac:kb.nhac,phude:kb.phude,anh:Object.keys(kb.anh||{}),bao:kb.bao,loi:GC.loiCua(kb)}}', job['script'])
         if not kb['loi']:
             raise RuntimeError('Kịch bản chưa có cảnh nào. Mỗi cảnh bắt đầu bằng "--- CẢNH: ...".')
         if job.get('giong'):
@@ -278,18 +278,20 @@ def dung(job, out):
         nhac = job.get('nhac') if job.get('nhac') is not None else (kb['nhac'] or 'nhe_nhang')
         vol = float(job.get('nhac_vol', 28))
         phude = bool(job['phude']) if 'phude' in job else bool(kb['phude'])
+        phong_cach = job.get('phong_cach') or kb.get('phong_cach') or 'vox'
         tieng_f = tron_tieng(tl, giong, nhac, vol, work)
 
         anh_urls = load_anh_map(kb['anh'])
-        pg.evaluate("""async ([urls, phude]) => {
+        pg.evaluate("""async ([urls, phude, phongCach]) => {
           window.IMGS = {};
           await Promise.all(Object.entries(urls).map(([id, src]) => new Promise(ok => {
             const im = new Image(); im.onload = () => { window.IMGS[id] = im; ok(); }; im.onerror = ok; im.src = src;
           })));
           window.G = document.getElementById('c').getContext('2d', { alpha: false });
           window.PHUDE = phude;
-          window.KH = t => { GC.draw(G, tl, t, { imgs: window.IMGS, phude: window.PHUDE }); return document.getElementById('c').toDataURL('image/jpeg', 0.92); };
-        }""", [anh_urls, phude])
+          window.PHONG_CACH = phongCach;
+          window.KH = t => { GC.draw(G, tl, t, { imgs: window.IMGS, phude: window.PHUDE, phong_cach: window.PHONG_CACH }); return document.getElementById('c').toDataURL('image/jpeg', 0.92); };
+        }""", [anh_urls, phude, phong_cach])
 
         khung = job.get('khung') or kb['khung'] or 'ngang'
         if khung == 'ngang':
@@ -316,7 +318,7 @@ def dung(job, out):
             assert ff.wait() == 0, 'ffmpeg lỗi'
 
         bia_ngang = 1 if ban[0][1] == 1 else 0
-        bia = pg.evaluate('ng=>{const c=document.getElementById("c");c.width=ng?1920:1080;c.height=ng?1080:1920;GC.bia(c.getContext("2d"),tl,{imgs:window.IMGS});return c.toDataURL("image/jpeg",0.92)}', bia_ngang)
+        bia = pg.evaluate('ng=>{const c=document.getElementById("c");c.width=ng?1920:1080;c.height=ng?1080:1920;GC.bia(c.getContext("2d"),tl,{imgs:window.IMGS,phong_cach:window.PHONG_CACH});return c.toDataURL("image/jpeg",0.92)}', bia_ngang)
         open(os.path.join(out, 'bia.jpg'), 'wb').write(base64.b64decode(bia.split(',')[1]))
         b.close()
         if loi_js:

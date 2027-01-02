@@ -29,6 +29,13 @@ const ezOutBounceLight = x => {
 };
 const isFullSceneId = id => /^(tranh|canh|boi_canh)_/i.test(String(id || ''));
 const khongDau = s => String(s || '').normalize('NFD').replace(/[\u0300-\u036f]/g, '').replace(/đ/g, 'd').replace(/Đ/g, 'D').toLowerCase();
+const normStyle = s => {
+  const k = khongDau(String(s || '')).replace(/[^a-z0-9]+/g, '_').replace(/^_|_$/g, '');
+  if (/chan_that|chan_thuc|anh_that|photo|doc|thuc_te/.test(k)) return 'chan_that';
+  if (/mau_nuoc|watercolor|ve_tay/.test(k)) return 'mau_nuoc';
+  return 'vox';
+};
+let _style = 'vox';
 const srng = seed => { let a = (seed >>> 0) || 1; return () => { a |= 0; a = a + 0x6D2B79F5 | 0; let t = Math.imul(a ^ a >>> 15, 1 | a); t = t + Math.imul(t ^ t >>> 7, 61 | t) ^ t; return ((t ^ t >>> 14) >>> 0) / 4294967296; }; };
 
 // ---------------- 60 đồ vật gốc có màu (không chữ, nền trong suốt, chia 5 nhóm tìm kiếm tiếng Việt) ----------------
@@ -295,8 +302,10 @@ function drawForegroundLayer(g, c, t, W, H, camDx, camDy) {
   g.restore();
 }
 
-// ---------------- BỘ CÔNG CỤ SÁNG TẠO MỚI: Tranh toàn cảnh hòa giấy, Washi tape, Gạch sửa tay, Đồ thị, Vòng tỉ lệ, Chữ lồng hình ----------------
+// ---------------- BỘ CÔNG CỤ SÁNG TẠO: VOX Paper Cutout / Ảnh phóng sự Documentary / Tranh màu nước ----------------
 const SCENE_ART_CACHE = new WeakMap();
+const STICKER_CACHE = new WeakMap();
+
 function prepSceneArt(img) {
   if (SCENE_ART_CACHE.has(img)) return SCENE_ART_CACHE.get(img);
   const iw = img.naturalWidth || img.width || 1, ih = img.naturalHeight || img.height || 1;
@@ -305,7 +314,7 @@ function prepSceneArt(img) {
   const c = document.createElement('canvas'); c.width = w; c.height = h;
   const g = c.getContext('2d');
   g.drawImage(img, 0, 0, w, h);
-  // làm mềm mép tranh theo hiệu ứng màu nước (feather edges) để bức tranh hòa tan tự nhiên vào nền giấy kem #FBF8F0
+  // làm mềm mép tranh theo hiệu ứng màu nước (dùng cho chế độ mau_nuoc)
   g.save();
   g.globalCompositeOperation = 'destination-in';
   const gH = g.createLinearGradient(0, 0, w, 0);
@@ -321,20 +330,160 @@ function prepSceneArt(img) {
   return c;
 }
 
-function drawFullSceneArt(g, im, cx, cy, boxW, boxH, prog, sceneU, dir = 1) {
+// Tạo viền cắt giấy trắng kiểu sticker tạp chí VOX (tính 1 lần duy nhất cho mỗi ảnh và cache lại)
+function prepStickerCutout(pc) {
+  if (STICKER_CACHE.has(pc)) return STICKER_CACHE.get(pc);
+  const bw = Math.max(9, Math.min(18, Math.round(Math.max(pc.width, pc.height) * 0.028)));
+  const pad = bw + 4;
+  const w = pc.width + pad * 2, h = pc.height + pad * 2;
+  const sil = document.createElement('canvas'); sil.width = pc.width; sil.height = pc.height;
+  const sg = sil.getContext('2d');
+  sg.drawImage(pc, 0, 0);
+  sg.globalCompositeOperation = 'source-in';
+  sg.fillStyle = '#FFFDF8';
+  sg.fillRect(0, 0, pc.width, pc.height);
+
+  const out = document.createElement('canvas'); out.width = w; out.height = h;
+  const og = out.getContext('2d');
+  const steps = 16;
+  for (let ring = 0; ring < 2; ring++) {
+    const rad = ring === 0 ? bw : bw * 0.52;
+    for (let i = 0; i < steps; i++) {
+      const a = (i / steps) * Math.PI * 2;
+      og.drawImage(sil, pad + Math.cos(a) * rad, pad + Math.sin(a) * rad);
+    }
+  }
+  og.drawImage(pc, pad, pad);
+  STICKER_CACHE.set(pc, out);
+  return out;
+}
+
+// Vẽ đường mép giấy xé/cắt tay hữu cơ cố định theo seed (không nhấp nháy giữa các frame)
+function traceTornRect(g, x, y, w, h, seed = 101, amp = 3.2, step = 20) {
+  const R = srng(seed);
+  g.beginPath();
+  g.moveTo(x, y);
+  const nx = Math.max(4, Math.round(w / step));
+  const ny = Math.max(4, Math.round(h / step));
+  for (let i = 1; i <= nx; i++) {
+    const px = x + (w * i) / nx;
+    const py = y + (i === nx ? 0 : (R() - 0.5) * 2 * amp);
+    g.lineTo(px, py);
+  }
+  for (let i = 1; i <= ny; i++) {
+    const px = x + w + (i === ny ? 0 : (R() - 0.5) * 2 * amp);
+    const py = y + (h * i) / ny;
+    g.lineTo(px, py);
+  }
+  for (let i = 1; i <= nx; i++) {
+    const px = x + w - (w * i) / nx;
+    const py = y + h + (i === nx ? 0 : (R() - 0.5) * 2 * amp);
+    g.lineTo(px, py);
+  }
+  for (let i = 1; i <= ny; i++) {
+    const px = x + (i === ny ? 0 : (R() - 0.5) * 2 * amp);
+    const py = y + h - (h * i) / ny;
+    g.lineTo(px, py);
+  }
+  g.closePath();
+}
+
+function drawFullSceneArt(g, im, cx, cy, boxW, boxH, prog, sceneU, dir = 1, seed = 17) {
   if (!im || !(im.naturalWidth || im.width)) return;
-  const pc = prepSceneArt(im);
-  const k = Math.max(boxW / pc.width, boxH / pc.height);
-  const dw = pc.width * k, dh = pc.height * k;
   const u = ezOutExpo(cl(prog));
-  const panX = dir * (sceneU - 0.5) * 28;
-  const panY = (0.5 - sceneU) * 14;
-  const z = 1.0 + 0.055 * sceneU;
+  const iw = im.naturalWidth || im.width || 1, ih = im.naturalHeight || im.height || 1;
+
+  if (_style === 'mau_nuoc') {
+    const pc = prepSceneArt(im);
+    const k = Math.max(boxW / pc.width, boxH / pc.height);
+    const dw = pc.width * k, dh = pc.height * k;
+    const panX = dir * (sceneU - 0.5) * 28;
+    const panY = (0.5 - sceneU) * 14;
+    const z = 1.0 + 0.055 * sceneU;
+    g.save();
+    g.globalAlpha *= cl(u * 1.4);
+    g.translate(cx + panX, cy + panY);
+    g.scale(z, z);
+    g.drawImage(pc, -dw / 2, -dh / 2, dw, dh);
+    g.restore();
+    return;
+  }
+
+  if (_style === 'chan_that') {
+    // 📷 Ảnh chụp chân thực Documentary: khung phóng sự thẳng sắc nét + Ken Burns mịn bên trong
+    const fw = boxW, fh = boxH, brd = 7;
+    const k = Math.max((fw - brd * 2) / iw, (fh - brd * 2) / ih);
+    const z = 1.03 + 0.065 * sceneU;
+    const dw = iw * k * z, dh = ih * k * z;
+    const panX = dir * (sceneU - 0.5) * Math.min(26, (dw - fw) * 0.45);
+    const panY = (0.5 - sceneU) * Math.min(14, (dh - fh) * 0.45);
+    const scIn = 0.96 + 0.04 * u;
+
+    g.save();
+    g.globalAlpha *= cl(u * 1.8);
+    g.translate(cx, cy + (1 - u) * 16);
+    g.scale(scIn, scIn);
+    // khung trắng gallery + bóng sâu tinh tế
+    g.save();
+    g.shadowColor = 'rgba(20, 28, 36, 0.24)'; g.shadowBlur = 32; g.shadowOffsetY = 14;
+    g.fillStyle = '#FFFFFF';
+    g.beginPath(); g.roundRect(-fw / 2, -fh / 2, fw, fh, 12); g.fill();
+    g.restore();
+    // ảnh sắc nét bên trong khung
+    g.save();
+    g.beginPath(); g.roundRect(-fw / 2 + brd, -fh / 2 + brd, fw - brd * 2, fh - brd * 2, 7); g.clip();
+    g.drawImage(im, -dw / 2 + panX, -dh / 2 + panY, dw, dh);
+    g.restore();
+    g.strokeStyle = 'rgba(36, 48, 60, 0.14)'; g.lineWidth = 1.5;
+    g.beginPath(); g.roundRect(-fw / 2, -fh / 2, fw, fh, 12); g.stroke();
+    g.restore();
+    return;
+  }
+
+  // ✂️ VOX Paper Collage & Cutout (Mặc định): ảnh chụp thật cắt mép giấy xé tạp chí + viền giấy kem + băng dính washi + bóng giấy nổi
+  const fw = boxW, fh = boxH, margin = 16;
+  const k = Math.max((fw - margin * 2) / iw, (fh - margin * 2) / ih);
+  const z = 1.04 + 0.065 * sceneU;
+  const dw = iw * k * z, dh = ih * k * z;
+  const panX = dir * (sceneU - 0.5) * Math.min(28, (dw - fw) * 0.45);
+  const panY = (0.5 - sceneU) * Math.min(16, (dh - fh) * 0.45);
+  const tilt = dir * 0.021; // nghiêng nhẹ ±1.2° kiểu cắt dán thủ công VOX
+  const scIn = 0.92 + 0.08 * ezOutBack(cl(prog), 0.95);
+
   g.save();
-  g.globalAlpha *= cl(u * 1.4);
-  g.translate(cx + panX, cy + panY);
-  g.scale(z, z);
-  g.drawImage(pc, -dw / 2, -dh / 2, dw, dh);
+  g.globalAlpha *= cl(u * 1.9);
+  g.translate(cx, cy + (1 - u) * 24);
+  g.rotate(tilt);
+  g.scale(scIn, scIn);
+
+  // 1) Tờ giấy nền cắt mép xé có đổ bóng nổi khỏi mặt giấy bàn
+  g.save();
+  g.shadowColor = 'rgba(36, 48, 60, 0.24)'; g.shadowBlur = 26; g.shadowOffsetX = 7; g.shadowOffsetY = 14;
+  g.fillStyle = '#FCF9F2';
+  traceTornRect(g, -fw / 2, -fh / 2, fw, fh, 400 + seed * 37, 3.8, 22);
+  g.fill();
+  g.restore();
+  g.strokeStyle = 'rgba(168, 152, 128, 0.42)'; g.lineWidth = 1.4;
+  traceTornRect(g, -fw / 2, -fh / 2, fw, fh, 400 + seed * 37, 3.8, 22);
+  g.stroke();
+
+  // 2) Ảnh chụp chân thực bên trong cửa sổ cắt giấy + phủ tông ấm nhẹ đồng bộ nền giấy
+  g.save();
+  g.beginPath(); g.rect(-fw / 2 + margin, -fh / 2 + margin, fw - margin * 2, fh - margin * 2); g.clip();
+  g.drawImage(im, -dw / 2 + panX, -dh / 2 + panY, dw, dh);
+  g.fillStyle = 'rgba(251, 243, 226, 0.06)';
+  g.fillRect(-fw / 2 + margin, -fh / 2 + margin, fw - margin * 2, fh - margin * 2);
+  g.restore();
+  g.strokeStyle = 'rgba(36, 48, 60, 0.12)'; g.lineWidth = 1.2;
+  g.strokeRect(-fw / 2 + margin, -fh / 2 + margin, fw - margin * 2, fh - margin * 2);
+
+  // 3) Hai dải băng dính washi dán 2 góc đối diện chuẩn chất tạp chí cắt dán VOX
+  const tapeCols = ['rgba(232, 179, 57, 0.68)', 'rgba(230, 84, 79, 0.50)', 'rgba(46, 155, 136, 0.52)'];
+  const tc1 = tapeCols[Math.abs(seed) % tapeCols.length];
+  const tc2 = tapeCols[(Math.abs(seed) + 1) % tapeCols.length];
+  const tw = Math.min(138, fw * 0.14), th = 34;
+  drawWashiTape(g, -fw / 2 + tw * 0.24, -fh / 2 + 8, tw, th, -0.44, tc1);
+  drawWashiTape(g, fw / 2 - tw * 0.24, fh / 2 - 8, tw, th, -0.40, tc2);
   g.restore();
 }
 
@@ -1271,17 +1420,53 @@ function drawToken(g, tk, cx, cy, boxW, boxH, prog, t, imgs, fontSz = 64, textOp
         g.clip();
       }
       if (p.kind === 'photo') {
-        const pad = 12;
-        g.save();
-        g.rotate(-0.018);
-        drawCard(g, -dw / 2 - pad, imgY - dh / 2 - pad, dw + pad * 2, dh + pad * 2 + 12, { radius: 14 });
-        g.beginPath(); g.roundRect(-dw / 2, imgY - dh / 2, dw, dh, 8); g.clip();
-        g.drawImage(pc, -dw / 2, imgY - dh / 2, dw, dh);
-        g.restore();
+        if (_style === 'vox') {
+          const pad = 12;
+          g.save();
+          g.rotate(tkHash % 2 === 0 ? -0.024 : 0.022);
+          g.save();
+          g.shadowColor = 'rgba(36, 48, 60, 0.22)'; g.shadowBlur = 18; g.shadowOffsetX = 4; g.shadowOffsetY = 9;
+          g.fillStyle = '#FCF9F2';
+          traceTornRect(g, -dw / 2 - pad, imgY - dh / 2 - pad, dw + pad * 2, dh + pad * 2, 700 + tkHash, 2.8, 18);
+          g.fill();
+          g.restore();
+          g.drawImage(pc, -dw / 2, imgY - dh / 2, dw, dh);
+          drawWashiTape(g, 0, imgY - dh / 2 - pad + 2, Math.min(92, dw * 0.44), 22, -0.04, 'rgba(232, 179, 57, 0.68)');
+          g.restore();
+        } else if (_style === 'chan_that') {
+          const pad = 6;
+          g.save();
+          g.shadowColor = 'rgba(20, 28, 36, 0.22)'; g.shadowBlur = 22; g.shadowOffsetY = 10;
+          g.fillStyle = '#FFFFFF';
+          g.beginPath(); g.roundRect(-dw / 2 - pad, imgY - dh / 2 - pad, dw + pad * 2, dh + pad * 2, 10); g.fill();
+          g.restore();
+          g.save();
+          g.beginPath(); g.roundRect(-dw / 2, imgY - dh / 2, dw, dh, 6); g.clip();
+          g.drawImage(pc, -dw / 2, imgY - dh / 2, dw, dh);
+          g.restore();
+        } else {
+          const pad = 12;
+          g.save();
+          g.rotate(-0.018);
+          drawCard(g, -dw / 2 - pad, imgY - dh / 2 - pad, dw + pad * 2, dh + pad * 2 + 12, { radius: 14 });
+          g.beginPath(); g.roundRect(-dw / 2, imgY - dh / 2, dw, dh, 8); g.clip();
+          g.drawImage(pc, -dw / 2, imgY - dh / 2, dw, dh);
+          g.restore();
+        }
       } else if (p.kind === 'multiply') {
         g.save();
         g.globalCompositeOperation = 'multiply';
         g.drawImage(pc, -dw / 2, imgY - dh / 2, dw, dh);
+        g.restore();
+      } else if (_style === 'vox') {
+        // ✂️ VOX Paper Cutout Sticker: viền giấy trắng cắt tay + bóng nổi rõ trên mặt giấy
+        const st = prepStickerCutout(pc);
+        const ks = Math.min((boxW * 0.94) / st.width, (imgH * 0.94) / st.height);
+        const sw = st.width * ks, sh = st.height * ks;
+        g.save();
+        g.shadowColor = 'rgba(36, 48, 60, 0.22)';
+        g.shadowBlur = 14; g.shadowOffsetX = 5; g.shadowOffsetY = 9;
+        g.drawImage(st, -sw / 2, imgY - sh / 2, sw, sh);
         g.restore();
       } else {
         // bóng tiếp xúc giấy 2 tầng mềm tạo cảm giác đồ vật nổi nhẹ trên mặt giấy
@@ -1375,7 +1560,7 @@ function cleanImgDesc(s) {
 function parse(text) {
   const src = String(text || '').replace(/\r\n/g, '\n').replace(/\r/g, '\n').replace(/^```.*$/gm, '');
   const kb = {
-    ten: 'Sổ Tay Vẽ Tay', khung: 'ngang', giong: 'Hải Đăng', nhac: 'nhe_nhang', phude: false,
+    ten: 'Sổ Tay Vẽ Tay', khung: 'ngang', giong: 'Hải Đăng', nhac: 'nhe_nhang', phude: false, phong_cach: 'vox',
     canh: [], anh: {}, anhRieng: {}, anhTranh: {},
     dang: { fb: '', tt: '', yt: '', ghim: '', bia: '' },
     bao: [],
@@ -1445,6 +1630,7 @@ function parse(text) {
         else if (k === 'giong') { if (v) kb.giong = v; }
         else if (k === 'nhac') kb.nhac = khongDau(v).replace(/\s+/g, '_') || 'nhe_nhang';
         else if (k === 'phu de') kb.phude = !/^(tat|khong|0|no|off)$/.test(khongDau(v));
+        else if (k === 'phong cach' || k === 'style') kb.phong_cach = normStyle(v);
         else if (k === 'anh' || k === 'hinh anh' || k === 'tranh') {
           const am = v.match(/^@?([a-z0-9_]+)\s*[:=]\s*(.+)$/i);
           if (am) {
@@ -1927,55 +2113,99 @@ function renderScene(g, c, t, W, H, imgs, opts = {}) {
   g.translate(-W * 0.5, -H * 0.5);
 
   try {
-    // ===== A) TRANH TOÀN CẢNH HÒA NỀN GIẤY (Full-Bleed Watercolor Illustration + Kinetic Caption) =====
+    // ===== A) TRANH / ẢNH TOÀN CẢNH (VOX Paper Collage / Documentary Photo / Màu nước hòa giấy) =====
     if (c.kieu === 'tranh') {
       const artTk = its.art;
       const im = artTk && imgs && imgs[artTk.id];
       const hasCap = !!(its.caption && its.caption.trim());
       const pArt = cl((lt - 0.03) / 0.58);
       const pCap = cl((lt - 0.24) / cl(span * 0.44, 0.55, 1.4));
+      const capRight = !doc && (si % 2 === 1);
+      const dir = si % 2 === 0 ? 1 : -1;
       if (im && (im.naturalWidth || im.width)) {
         if (!doc) {
-          drawFullSceneArt(g, im, W * 0.50, H * 0.50, W * 0.96, H * 0.94, pArt, sceneU, si % 2 === 0 ? 1 : -1);
+          if (_style === 'vox') {
+            drawFullSceneArt(g, im, capRight ? W * 0.46 : W * 0.54, hasCap ? H * 0.45 : H * 0.50, W * 0.78, hasCap ? H * 0.72 : H * 0.80, pArt, sceneU, dir, si + 1);
+          } else if (_style === 'chan_that') {
+            drawFullSceneArt(g, im, W * 0.50, hasCap ? H * 0.46 : H * 0.50, W * 0.86, hasCap ? H * 0.76 : H * 0.84, pArt, sceneU, dir, si + 1);
+          } else {
+            drawFullSceneArt(g, im, W * 0.50, H * 0.50, W * 0.96, H * 0.94, pArt, sceneU, dir, si + 1);
+          }
         } else {
-          // dọc 9:16: tranh phủ rộng phần trên/giữa rồi hòa mềm xuống giấy kem ở dưới để chữ sắc nét
-          drawFullSceneArt(g, im, W * 0.50, hasCap ? H * 0.39 : H * 0.50, W * 0.96, hasCap ? H * 0.58 : H * 0.84, pArt, sceneU, si % 2 === 0 ? 1 : -1);
+          if (_style === 'vox') {
+            drawFullSceneArt(g, im, W * 0.50, hasCap ? H * 0.37 : H * 0.48, W * 0.86, hasCap ? H * 0.48 : H * 0.68, pArt, sceneU, dir, si + 1);
+          } else if (_style === 'chan_that') {
+            drawFullSceneArt(g, im, W * 0.50, hasCap ? H * 0.38 : H * 0.48, W * 0.88, hasCap ? H * 0.50 : H * 0.72, pArt, sceneU, dir, si + 1);
+          } else {
+            drawFullSceneArt(g, im, W * 0.50, hasCap ? H * 0.39 : H * 0.50, W * 0.96, hasCap ? H * 0.58 : H * 0.84, pArt, sceneU, dir, si + 1);
+          }
         }
       } else if (artTk) {
         drawToken(g, artTk, W * 0.50, doc && hasCap ? H * 0.38 : H * 0.48, doc ? W * 0.72 : W * 0.54, doc ? H * 0.38 : H * 0.56, pArt, t, imgs);
       }
       if (hasCap && pCap > 0) {
-        const capRight = !doc && (si % 2 === 1);
         if (!doc) {
-          const cx = capRight ? W * 0.71 : W * 0.29;
-          const cy = H * 0.77;
-          // mây màu giấy kem siêu mềm (không đóng khung hộp) đảm bảo chữ nổi bật 100% trên mọi bức tranh
-          g.save();
-          const cloud = g.createRadialGradient(cx, cy, 40, cx, cy, W * 0.34);
-          cloud.addColorStop(0, 'rgba(251, 248, 240, 0.92)');
-          cloud.addColorStop(0.62, 'rgba(251, 248, 240, 0.78)');
-          cloud.addColorStop(1, 'rgba(251, 248, 240, 0)');
-          g.fillStyle = cloud;
-          g.beginPath(); g.ellipse(cx, cy, W * 0.34, H * 0.19, 0, 0, Math.PI * 2); g.fill();
-          g.restore();
-          const tx = capRight ? W * 0.91 : W * 0.09;
-          const align = capRight ? 'right' : 'left';
-          const m = drawRichText(g, its.caption, tx, cy, 60, W * 0.52, pCap, align, 850, H * 0.26, { kineticScale: true, heroRatio: 1.38, wordPhysics: true });
-          if (m.width > 40) {
-            const uw = Math.min(m.width * 0.48, W * 0.26);
-            drawUnderline(g, align === 'left' ? tx + uw / 2 : tx - uw / 2, cy + m.height / 2 + 18, uw, cl((pCap - 0.58) / 0.42), RED);
+          if (_style === 'vox' || _style === 'chan_that') {
+            // Dải nhãn biên tập VOX / Documentary nổi trên góc ảnh (đảm bảo chữ rõ 100% trên mọi ảnh chụp thật)
+            const maxW = W * 0.48;
+            const mPre = measureRichText(g, its.caption, 54, maxW, H * 0.24, 850);
+            const padX = 32, padY = 22;
+            const bw = Math.min(W * 0.58, Math.max(360, mPre.width * 1.09 + padX * 2 + 12));
+            const bh = Math.min(H * 0.28, Math.max(106, mPre.height * 1.16 + padY * 2));
+            const bx = capRight ? W * 0.92 - bw : W * 0.08;
+            const by = H * 0.89 - bh;
+            const uCap = ezOutExpo(cl(pCap * 1.4));
+            g.save();
+            g.globalAlpha *= cl(uCap * 1.8);
+            g.translate(bx + bw / 2, by + bh / 2 + (1 - uCap) * 20);
+            if (_style === 'vox') g.rotate(capRight ? 0.012 : -0.012);
+            g.save();
+            g.shadowColor = 'rgba(36, 48, 60, 0.20)'; g.shadowBlur = 22; g.shadowOffsetY = 10;
+            g.fillStyle = _style === 'vox' ? '#FFFDF8' : 'rgba(255, 253, 248, 0.95)';
+            if (_style === 'vox') {
+              traceTornRect(g, -bw / 2, -bh / 2, bw, bh, 900 + si * 29, 2.2, 24);
+              g.fill();
+            } else {
+              g.beginPath(); g.roundRect(-bw / 2, -bh / 2, bw, bh, 12); g.fill();
+            }
+            g.restore();
+            // vạch màu san hô/vàng nhấn bên mép kiểu VOX
+            g.fillStyle = si % 2 === 0 ? RED : GOLD;
+            g.fillRect(-bw / 2 + 6, -bh / 2 + 12, 8, bh - 24);
+            drawRichText(g, its.caption, -bw / 2 + padX + 8, 2, 54, bw - padX * 2 - 12, pCap, 'left', 850, bh - padY, { kineticScale: true, heroRatio: 1.32, wordPhysics: true });
+            g.restore();
+          } else {
+            const cx = capRight ? W * 0.71 : W * 0.29;
+            const cy = H * 0.77;
+            g.save();
+            const cloud = g.createRadialGradient(cx, cy, 40, cx, cy, W * 0.34);
+            cloud.addColorStop(0, 'rgba(251, 248, 240, 0.92)');
+            cloud.addColorStop(0.62, 'rgba(251, 248, 240, 0.78)');
+            cloud.addColorStop(1, 'rgba(251, 248, 240, 0)');
+            g.fillStyle = cloud;
+            g.beginPath(); g.ellipse(cx, cy, W * 0.34, H * 0.19, 0, 0, Math.PI * 2); g.fill();
+            g.restore();
+            const tx = capRight ? W * 0.91 : W * 0.09;
+            const align = capRight ? 'right' : 'left';
+            const m = drawRichText(g, its.caption, tx, cy, 60, W * 0.52, pCap, align, 850, H * 0.26, { kineticScale: true, heroRatio: 1.38, wordPhysics: true });
+            if (m.width > 40) {
+              const uw = Math.min(m.width * 0.48, W * 0.26);
+              drawUnderline(g, align === 'left' ? tx + uw / 2 : tx - uw / 2, cy + m.height / 2 + 18, uw, cl((pCap - 0.58) / 0.42), RED);
+            }
           }
         } else {
           const cy = H * 0.76;
-          g.save();
-          const cloud = g.createRadialGradient(W * 0.5, cy, 40, W * 0.5, cy, W * 0.54);
-          cloud.addColorStop(0, 'rgba(251, 248, 240, 0.95)');
-          cloud.addColorStop(0.70, 'rgba(251, 248, 240, 0.80)');
-          cloud.addColorStop(1, 'rgba(251, 248, 240, 0)');
-          g.fillStyle = cloud;
-          g.beginPath(); g.ellipse(W * 0.5, cy, W * 0.54, H * 0.17, 0, 0, Math.PI * 2); g.fill();
-          g.restore();
-          const m = drawRichText(g, its.caption, W * 0.50, cy, 60, W * 0.80, pCap, 'center', 850, H * 0.24, { kineticScale: true, heroRatio: 1.36, wordPhysics: true });
+          if (_style === 'mau_nuoc') {
+            g.save();
+            const cloud = g.createRadialGradient(W * 0.5, cy, 40, W * 0.5, cy, W * 0.54);
+            cloud.addColorStop(0, 'rgba(251, 248, 240, 0.95)');
+            cloud.addColorStop(0.70, 'rgba(251, 248, 240, 0.80)');
+            cloud.addColorStop(1, 'rgba(251, 248, 240, 0)');
+            g.fillStyle = cloud;
+            g.beginPath(); g.ellipse(W * 0.5, cy, W * 0.54, H * 0.17, 0, 0, Math.PI * 2); g.fill();
+            g.restore();
+          }
+          const m = drawRichText(g, its.caption, W * 0.50, cy, 60, W * 0.82, pCap, 'center', 850, H * 0.24, { kineticScale: true, heroRatio: 1.36, wordPhysics: true });
           if (m.width > 40) drawUnderline(g, W * 0.50, cy + m.height / 2 + 20, Math.min(m.width * 0.48, W * 0.38), cl((pCap - 0.58) / 0.42), RED);
         }
       }
@@ -2837,6 +3067,7 @@ function drawSub(g, tl, t, W, H) {
 function draw(ctx, tl, t, opts = {}) {
   const W = ctx.canvas.width, H = ctx.canvas.height;
   _g = ctx; _boil = Math.floor(t * 6); _seed = (_boil * 2654435761 + 17) >>> 0;
+  _style = normStyle(opts.phong_cach || (tl && tl.kb && tl.kb.phong_cach) || 'vox');
   ctx.setTransform(1, 0, 0, 1, 0, 0);
   if (!tl || !tl.canh.length) {
     ctx.drawImage(getPaper(W, H), -BG_BLEED, -BG_BLEED);
@@ -2970,6 +3201,7 @@ function findHeroObject(tl, imgs) {
 function bia(ctx, tl, opts = {}) {
   const W = ctx.canvas.width, H = ctx.canvas.height;
   _g = ctx; _boil = 1; _seed = 77;
+  _style = normStyle(opts.phong_cach || (tl && tl.kb && tl.kb.phong_cach) || 'vox');
   ctx.setTransform(1, 0, 0, 1, 0, 0);
   ctx.drawImage(getPaper(W, H), -BG_BLEED, -BG_BLEED);
   const doc = H > W;
@@ -2979,7 +3211,27 @@ function bia(ctx, tl, opts = {}) {
 
   const styledTitle = /\*|==/.test(title) ? title : title.replace(/^(\S+(?:\s+\S+)?)/, '*$1*');
   if (isHeroScene && opts.imgs && opts.imgs[hero.id]) {
-    drawFullSceneArt(ctx, opts.imgs[hero.id], W * 0.50, doc ? H * 0.42 : H * 0.50, W * 0.96, doc ? H * 0.56 : H * 0.94, 1, 0.5, 1);
+    if (_style === 'vox' || _style === 'chan_that') {
+      drawFullSceneArt(ctx, opts.imgs[hero.id], W * 0.50, doc ? H * 0.38 : H * 0.44, doc ? W * 0.88 : W * 0.80, doc ? H * 0.48 : H * 0.68, 1, 0.5, 1, 77);
+      const cy = doc ? H * 0.77 : H * 0.78;
+      const bw = doc ? W * 0.88 : W * 0.82, bh = doc ? H * 0.22 : H * 0.23;
+      const hr = title.length > 26 ? 1.20 : 1.32;
+      ctx.save();
+      ctx.translate(W * 0.50, cy);
+      if (_style === 'vox') ctx.rotate(-0.01);
+      ctx.save();
+      ctx.shadowColor = 'rgba(36, 48, 60, 0.24)'; ctx.shadowBlur = 24; ctx.shadowOffsetY = 10;
+      ctx.fillStyle = '#FFFDF8';
+      if (_style === 'vox') { traceTornRect(ctx, -bw / 2, -bh / 2, bw, bh, 771, 2.4, 24); ctx.fill(); }
+      else { ctx.beginPath(); ctx.roundRect(-bw / 2, -bh / 2, bw, bh, 14); ctx.fill(); }
+      ctx.restore();
+      ctx.fillStyle = RED;
+      ctx.fillRect(-bw / 2 + 8, -bh / 2 + 16, 10, bh - 32);
+      drawRichText(ctx, styledTitle, 10, 2, doc ? 64 : 74, bw - 68, 1, 'center', 900, bh - 28, { kineticScale: true, heroRatio: hr, wordPhysics: false });
+      ctx.restore();
+      return;
+    }
+    drawFullSceneArt(ctx, opts.imgs[hero.id], W * 0.50, doc ? H * 0.42 : H * 0.50, W * 0.96, doc ? H * 0.56 : H * 0.94, 1, 0.5, 1, 77);
     const cy = doc ? H * 0.77 : H * 0.72;
     ctx.save();
     const cld = ctx.createRadialGradient(W * 0.5, cy, 40, W * 0.5, cy, W * 0.46);

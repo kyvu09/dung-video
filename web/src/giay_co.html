@@ -109,7 +109,7 @@
 <div id="app" class="hide">
 <header>
   <b>Sổ tay vẽ tay</b>
-  <small>Gemini Nano Banana · 9 hình thái sáng tạo không lặp · 100% giấy sáng ấm</small>
+  <small>VOX Paper Cutout & Ảnh chân thực · 9 hình thái sáng tạo · 100% miễn phí Cloudflare Flux</small>
 </header>
 <main>
   <div class="grid">
@@ -127,6 +127,12 @@
         <button class="chip on" data-s="120">2 phút</button>
         <button class="chip" data-s="180">3 phút</button>
         <button class="chip" data-s="300">5 phút</button>
+      </div>
+      <label>Phong cách hình ảnh (chuyển đổi trực tiếp & so sánh ngay trên xem thử!)</label>
+      <div class="row" id="styleChips">
+        <button class="chip on" data-st="vox" onclick="setStyle('vox')">✂️ VOX Cắt dán</button>
+        <button class="chip" data-st="chan_that" onclick="setStyle('chan_that')">📷 Ảnh chân thực</button>
+        <button class="chip" data-st="mau_nuoc" onclick="setStyle('mau_nuoc')">🎨 Màu nước</button>
       </div>
       <label>Nguồn hình minh họa (khi chép prompt sang ChatGPT/Gemini)</label>
       <div class="row" id="aiLevels">
@@ -175,7 +181,7 @@
             <button class="btn teal sm hide" id="saveAllBtn" onclick="saveAllDrafts()">✅ Lưu tất cả nháp đạt</button>
           </div>
         </div>
-        <p class="muted" id="imgEngineNote" style="margin:4px 0 6px">Ưu tiên vẽ bằng <b>Gemini Nano Banana</b> (tự phân biệt <b>Tranh toàn cảnh 16:9</b> và <b>Đồ vật tách nền 1:1</b>, tự dự phòng Flux miễn phí).</p>
+        <p class="muted" id="imgEngineNote" style="margin:4px 0 6px">✨ <b>Miễn phí 100% (không cần Google Billing):</b> Gemini Text viết prompt tả thực sát câu chuyện + Cloudflare Flux vẽ ảnh (chuyển ngay giữa <b>✂️ VOX Cắt dán</b> và <b>📷 Ảnh chân thực</b>).</p>
         <div id="aiErr"></div>
         <div id="imgList"></div>
         <details style="margin-top:10px">
@@ -210,6 +216,12 @@
             <button class="chip" id="pvDoc" onclick="setPv('doc')">Dọc 9:16</button>
           </div>
           <span class="muted" id="pvTime">0:00 / 0:00</span>
+        </div>
+        <div class="row" id="pvStyleChips" style="margin-bottom:8px;gap:5px">
+          <span class="muted" style="font-size:12px">Kiểu hiển thị:</span>
+          <button class="chip on" data-st="vox" style="padding:4px 9px;font-size:12px" onclick="setStyle('vox')">✂️ VOX Cắt dán</button>
+          <button class="chip" data-st="chan_that" style="padding:4px 9px;font-size:12px" onclick="setStyle('chan_that')">📷 Ảnh thật</button>
+          <button class="chip" data-st="mau_nuoc" style="padding:4px 9px;font-size:12px" onclick="setStyle('mau_nuoc')">🎨 Màu nước</button>
         </div>
         <div class="stage" id="stage" onclick="togglePlay()">
           <canvas id="cv" width="1920" height="1080"></canvas>
@@ -323,7 +335,7 @@ const esc = s => String(s || '').replace(/[&<>"]/g, c => ({ '&': '&amp;', '<': '
 const normVi = s => String(s || '').normalize('NFD').replace(/[\u0300-\u036f]/g, '').replace(/đ/g, 'd').replace(/Đ/g, 'D').toLowerCase();
 const VOICES = ['Hải Đăng', 'Thiện Minh', 'Quốc Tuấn', 'Phạm Tuyên', 'Xuân Vĩnh', 'Thanh Bình', 'Minh Đức', 'Đoan Trang', 'Ngọc Huyền', 'Trúc Ly', 'Ngọc Linh', 'Quỳnh Anh', 'Mai Anh'];
 
-let LEN = 120, AI_LEVEL = 'sang_tao', VAT_TAB = 'all';
+let LEN = 120, AI_LEVEL = 'sang_tao', VAT_TAB = 'all', STYLE = 'vox';
 let TL = null, PLAYING = false, CUR_T = 0, LAST_TS = 0, PV_MODE = 'ngang', ACTIVE_SCENE = -1;
 let SAVED_FILES = new Map(); // id -> exact filename
 let IMG_OBJ = {};            // id -> Image
@@ -356,8 +368,15 @@ document.querySelectorAll('#aiLevels .chip').forEach(b => b.onclick = () => {
   document.querySelectorAll('#aiLevels .chip').forEach(x => x.classList.toggle('on', x === b));
 });
 
+function setStyle(st, skipSave = false) {
+  STYLE = ['vox', 'chan_that', 'mau_nuoc'].includes(st) ? st : 'vox';
+  document.querySelectorAll('#styleChips .chip, #pvStyleChips .chip').forEach(b => b.classList.toggle('on', b.dataset.st === STYLE));
+  if (!skipSave) saveCfg();
+  drawNow();
+}
+
 function saveCfg() {
-  localStorage.setItem('gc_cfg', JSON.stringify({ khung: $('khung').value, giong: $('giong').value, nhac: $('nhac').value, phude: $('phude').checked, nhac_v2: 1 }));
+  localStorage.setItem('gc_cfg', JSON.stringify({ khung: $('khung').value, giong: $('giong').value, nhac: $('nhac').value, phude: $('phude').checked, phong_cach: STYLE, nhac_v2: 1 }));
 }
 function loadCfg() {
   $('giong').innerHTML = VOICES.map(v => `<option value="${v}">${v}</option>`).join('');
@@ -369,7 +388,8 @@ function loadCfg() {
     if (c.nhac && (c.nhac_v2 || c.nhac !== 'tat')) $('nhac').value = c.nhac;
     else $('nhac').value = 'nhe_nhang';
     $('phude').checked = !!c.phude;
-  } catch (e) { $('nhac').value = 'nhe_nhang'; }
+    setStyle(c.phong_cach || 'vox', true);
+  } catch (e) { $('nhac').value = 'nhe_nhang'; setStyle('vox', true); }
 }
 
 function fmtT(s) {
@@ -398,10 +418,11 @@ function buildPrompt() {
   const minNew = Math.max(5, Math.round(scenes * 0.6));
   const maxNew = Math.max(8, Math.round(scenes * 0.9));
 
-  const creativeLayouts = `- tranh (Tranh màu nước toàn khung hòa nền giấy — DÙNG CHO 35–45% SỐ CẢNH KỂ CHUYỆN ĐẮT GIÁ!):
-  HIỆN: @tranh_con_duong_suong | Tương lai *không bao giờ* đi theo ==đường thẳng==
-- lồng chữ (Chữ khổng lồ lồng đồ vật trực tiếp giữa dòng kiểu motion graphic):
-  HIỆN: ĐỪNG [@dong_ho_vo] *CHỜ ĐỢI* | HÃY [@la_ban_dong] ==BẮT ĐẦU==
+  const isRealStyle = STYLE !== 'mau_nuoc';
+  const creativeLayouts = `- tranh (${isRealStyle ? 'Ảnh chụp đời thực cắt dán VOX / khung phóng sự — DÙNG CHO 35–45% SỐ CẢNH KỂ CHUYỆN ĐẮT GIÁ!' : 'Tranh màu nước toàn khung hòa nền giấy — DÙNG CHO 35–45% SỐ CẢNH KỂ CHUYỆN!'}):
+  HIỆN: ${isRealStyle ? '@tranh_khuya_dien_thoai | Bạn mở điện thoại *5 phút* rồi ==mất cả 2 tiếng==' : '@tranh_con_duong_suong | Tương lai *không bao giờ* đi theo ==đường thẳng=='}
+- lồng chữ (Chữ khổng lồ lồng đồ vật trực tiếp giữa dòng kiểu VOX motion graphic):
+  HIỆN: ĐỪNG [@dien_thoai_sang] *CHỜ ĐỢI* | HÃY [@cuon_so_mo] ==BẮT ĐẦU==
 - gạch sửa (Cú twist / phản biện mạnh — tự động bật Silence Drop ngắt nhạc 2 giây! Gạch xoẹt đỏ câu sai -> viết sửa tay):
   HIỆN: Phải biết trước 20 năm | *Không ai* đoán trước được ==tương lai==
 - đường cong (Đồ thị vẽ tay sống có đường kỳ vọng nét đứt + chấm sáng):
@@ -412,22 +433,29 @@ function buildPrompt() {
   HIỆN: @chiec_cup : Thành quả *10%* | Nỗ lực thầm lặng ; Thử và sai ; ==Kiên trì== mỗi ngày
 - hành trình (Con đường nét đứt chữ S có camera bay bám dọc 3–4 cột mốc):
   HIỆN: @hat_giong : Thử bước nhỏ | @cuc_tay : Sai thì sửa | @ngon_hai_dang : *Tìm ra* hướng đi
-- truyện tranh (2–4 mảnh giấy note dán băng dính washi bật nối tiếp kiểu tạp chí):
+- truyện tranh (2–4 mảnh ảnh dán băng dính washi bật nối tiếp kiểu tạp chí):
   HIỆN: @mat_na : Giả vờ biết tuốt | @cuc_tay : Xóa làm lại | @ten_lua : *Bứt phá* thật sự
-- tỉ lệ (Vòng tròn màu nước đếm số chạy sống 0% -> X%):
+- tỉ lệ (Vòng tròn đếm số chạy sống 0% -> X%):
   HIỆN: 85% | Phần lớn kết quả đến từ ==thử và sửa== | *Đừng đợi* hoàn hảo
 - tiêu đề (tối đa 1 lần đầu video) & đơn (tối đa 1–2 lần, KHÔNG lạm dụng).`;
 
   let assetSection = '';
   if (AI_LEVEL === 'sang_tao') {
-    assetSection = `5. QUY TẮC SÁNG TẠO TRANH & ĐỒ VẬT RIÊNG — TỰ DO HOÀN TOÀN:
-- KHÔNG bị giới hạn bởi kho sẵn: hãy tự do sáng tạo 4–6 mã TRANH TOÀN CẢNH (@tranh_...) cho các cảnh "tranh" và ${minNew}–${maxNew} mã đồ vật (@...) khớp 100% nội dung câu LỜI.
+    assetSection = isRealStyle
+      ? `5. QUY TẮC ẢNH TẢ THỰC SÁT CÂU CHUYỆN — CẤM ẨN DỤ SÁO RỖNG:
+- Mô tả ĐÚNG bối cảnh đời thực của câu LỜI (con người thật, bàn làm việc, phòng học, đường phố, quán cà phê, phòng tối lúc 2h sáng... ưu tiên góc máy sau vai/nghiêng/cận tay tự nhiên).
+- TUYỆT ĐỐI CẤM dùng ẩn dụ trừu tượng sáo rỗng (ngọn hải đăng, bánh răng bay, bàn cờ vũ trụ, vách đá sương mù, quả cầu pha lê) trừ khi câu LỜI nhắc trực tiếp!
+- Tạo 4–6 mã ẢNH TOÀN CẢNH (@tranh_...) và ${minNew}–${maxNew} vật thể thật tách nền (@...), khai báo đầu bài (KHÔNG dấu ngoặc kép, KHÔNG chữ trong ảnh):
+  ẢNH: @tranh_khuya_dien_thoai = candid 35mm documentary photo over the shoulder of a young person sitting on bed at night scrolling a glowing smartphone, warm bedside lamp, open book nearby
+  ẢNH: @ly_ca_phe_ban = crisp studio cutout photograph of a ceramic coffee mug on pure white background`
+      : `5. QUY TẮC SÁNG TẠO TRANH & ĐỒ VẬT RIÊNG — TỰ DO HOÀN TOÀN:
+- Tạo 4–6 mã TRANH TOÀN CẢNH (@tranh_...) và ${minNew}–${maxNew} mã đồ vật (@...) bám sát nội dung câu LỜI.
 - Khai báo TẤT CẢ mã mới ngay đầu kịch bản (tiếng Anh ngắn, KHÔNG chữ/số/stickman):
-  ẢNH: @tranh_con_duong_suong = winding sunlit cobblestone path disappearing into misty teal mountains with tiny glowing lantern, soft cream margins
-  ẢNH: @qua_cau_pha_le = glowing translucent crystal ball on brass stand with swirling golden mist`;
+  ẢNH: @tranh_ban_hoc_sang = sunlit desk with open notebook, warm ceramic mug and morning light streaming through window
+  ẢNH: @dong_ho_ban = vintage brass alarm clock on desk`;
   } else if (AI_LEVEL === 'can_bang') {
     assetSection = `5. QUY TẮC CHỌN & SÁNG TẠO HÌNH MINH HỌA:
-- Tạo ít nhất 3–5 mã TRANH TOÀN CẢNH (@tranh_...) và 4–6 đồ vật mới (@...) đặc thù cho chủ đề, khai báo bằng tiếng Anh ngắn ở đầu kịch bản.
+- Tạo ít nhất 3–5 mã ẢNH TOÀN CẢNH (@tranh_...) tả thực sát câu chuyện và 4–6 vật thể mới (@...) khai báo bằng tiếng Anh ngắn ở đầu kịch bản.
 
 6. KHO ${td.do_vat.length} ĐỒ VẬT DỰNG SẴN (dùng bổ trợ khi khớp 100%):
 ${td.do_vat.join(', ')}`;
@@ -438,7 +466,7 @@ ${td.do_vat.join(', ')}`;
     assetSection = `5. KHO ${td.do_vat.length} ĐỒ VẬT DỰNG SẴN:\n${td.do_vat.join(', ')}${extraSavedBlock}`;
   }
 
-  return `Bạn là Biên kịch kiêm Đạo diễn Nghệ thuật video phong cách "Sổ tay màu nước hiện đại" (100% nền giấy sáng ấm #FBF8F0, TUYỆT ĐỐI KHÔNG dùng nền đen, KHÔNG stickman).
+  return `Bạn là Biên kịch kiêm Đạo diễn Nghệ thuật video phong cách ${isRealStyle ? (STYLE === 'vox' ? '"VOX Cắt dán tạp chí" (ảnh chụp đời thực cắt viền giấy dán trên nền giấy sáng ấm #FBF8F0)' : '"Ảnh phóng sự Documentary" (ảnh chụp chân thực sắc nét trên nền sáng ấm)') : '"Sổ tay màu nước hiện đại"'} (100% sáng ấm, TUYỆT ĐỐI KHÔNG nền đen, KHÔNG stickman).
 Hãy viết kịch bản video tiếng Việt về chủ đề: ${topic}
 ${idea ? 'Gợi ý / Dàn ý thêm: ' + idea + '\n' : ''}Độ dài mục tiêu: khoảng ${LEN} giây (~${scenes} cảnh, tổng lời đọc khoảng ${words} tiếng).
 
@@ -446,6 +474,7 @@ QUY TẮC ĐỊNH DẠNG:
 1. Phần đầu kịch bản:
 TÊN: <Tiêu đề ngắn gọn, thu hút>
 KHUNG: ${$('khung').value}
+PHONG CÁCH: ${STYLE}
 GIỌNG: ${$('giong').value}
 NHẠC: ${$('nhac').value}
 PHỤ ĐỀ: ${$('phude').checked ? 'bat' : 'tat'}
@@ -498,14 +527,14 @@ async function geminiDirect(mode) {
     const r = await api('/api/gc/dao-dien', {
       method: 'POST',
       body: JSON.stringify({
-        mode, topic, idea, script, len: LEN,
+        mode, topic, idea, script, len: LEN, phong_cach: STYLE,
         khung: $('khung').value, giong: $('giong').value, nhac: $('nhac').value, phude: $('phude').checked,
       }),
     });
     $('kb').value = r.script;
     parseAndDraw();
     const nTypes = new Set((TL && TL.canh || []).map(c => c.kieu)).size;
-    msgEl.innerHTML = `<div class="ok">✨ <b>${esc(r.engine || 'Gemini')}</b> đã dàn dựng <b>${TL ? TL.canh.length : '?'} cảnh</b> với <b>${nTypes} hình thái sáng tạo khác nhau</b> (100% sáng ấm)! Xem thử ở cột 3 hoặc bấm <b>✨ AI vẽ nháp hình thiếu</b> để Gemini Nano Banana vẽ tranh & đồ vật.</div>`;
+    msgEl.innerHTML = `<div class="ok">✨ <b>${esc(r.engine || 'Gemini')}</b> đã dàn dựng <b>${TL ? TL.canh.length : '?'} cảnh</b> với <b>${nTypes} hình thái sáng tạo khác nhau</b> (100% sáng ấm)! Xem thử ở cột 3 hoặc bấm <b>✨ AI vẽ nháp hình thiếu</b> để tạo bộ ảnh tả thực miễn phí bằng Cloudflare Flux.</div>`;
   } catch (e) {
     msgEl.innerHTML = `<div class="warn">${esc(e.message)}</div>`;
   }
@@ -542,9 +571,9 @@ async function refreshSavedImgs() {
     const d = await api('/api/gc/anh');
     SAVED_FILES = new Map((d.co || []).map(x => [x.id, x.file]));
     if ($('imgEngineNote')) {
-      $('imgEngineNote').innerHTML = d.gemini
-        ? '✨ Đang bật <b>Gemini Nano Banana</b> — tự vẽ <b>Tranh toàn cảnh 16:9</b> hòa nền giấy & <b>Đồ vật tách nền 1:1</b> (tự dự phòng Flux miễn phí nếu hết lượt).'
-        : 'Đang chạy miễn phí bằng Cloudflare Workers AI (Flux). Thêm <code>GEMINI_API_KEY</code> để bật Gemini Nano Banana vẽ tranh toàn cảnh.';
+      $('imgEngineNote').innerHTML = d.gemini_img
+        ? '✨ Đang bật <b>Gemini Image + Cloudflare Flux</b> — tự viết prompt tả thực sát câu chuyện theo phong cách đang chọn (VOX / Ảnh thật / Màu nước).'
+        : '✨ <b>Miễn phí 100% (không cần Google Billing):</b> Gemini Text tự viết prompt <b>tả thực sát câu chuyện</b> + <b>Cloudflare Flux</b> vẽ ảnh (chuyển ngay giữa <b>✂️ VOX Cắt dán</b> và <b>📷 Ảnh chân thực</b> ở trên!).';
     }
     for (const [id, file] of SAVED_FILES.entries()) loadImgObj(id, `/gc/anh/${file}`);
     renderVatTabs();
@@ -760,7 +789,7 @@ async function aiDraftOne(id, customDesc) {
   try {
     const r = await api('/api/gc/ve', {
       method: 'POST',
-      body: JSON.stringify({ id, mo_ta, loai, ngu_canh: getContextForImg(id), steps: 6 }),
+      body: JSON.stringify({ id, mo_ta, loai, phong_cach: STYLE, ngu_canh: getContextForImg(id), steps: 6 }),
     });
     const isSc = r.loai === 'tranh' || loai === 'tranh';
     const matted = await matteDataUrl(r.dataUrl, !isSc, isSc);
@@ -847,10 +876,10 @@ async function genCustomImg() {
   const mo_ta = $('newDesc').value.trim();
   if (id.length < 2 || mo_ta.length < 2) return alert('Nhập mã ảnh (VD: ca_phe hoặc tranh_con_duong) và mô tả trước.');
   const b = $('newAiBtn'); b.disabled = true;
-  $('newImgMsg').innerHTML = `<span class="spin"></span>Gemini Nano Banana đang viết prompt & vẽ ${kind === 'tranh' ? 'tranh toàn cảnh 16:9' : 'đồ vật 1:1'} (~5–8 giây)...`;
+  $('newImgMsg').innerHTML = `<span class="spin"></span>Gemini Text đang viết prompt tả thực & Cloudflare Flux đang vẽ ${kind === 'tranh' ? 'ảnh toàn cảnh 16:9' : 'vật thể tách nền 1:1'} (~3–6 giây)...`;
   try {
     const ngu_canh = ($('topic').value + ' ' + $('idea').value).trim().slice(0, 360);
-    const r = await api('/api/gc/ve', { method: 'POST', body: JSON.stringify({ id, mo_ta, loai: kind, ngu_canh, steps: 6 }) });
+    const r = await api('/api/gc/ve', { method: 'POST', body: JSON.stringify({ id, mo_ta, loai: kind, phong_cach: STYLE, ngu_canh, steps: 6 }) });
     const isSc = r.loai === 'tranh' || kind === 'tranh';
     const matted = await matteDataUrl(r.dataUrl, !isSc, isSc);
     DRAFTS.set(id, { desc: r.prompt || mo_ta, mattedUrl: matted.dataUrl, ext: matted.ext, prompt: r.prompt, engine: r.engine || '', busy: false, err: '' });
@@ -975,7 +1004,7 @@ async function aiMatchCurrentScene(forceNew) {
   try {
     const g = await api('/api/gc/goi-y', {
       method: 'POST',
-      body: JSON.stringify({ loi: c.loi, hien: c.hienRaw, kieu: c.kieu, ds_anh: getAllLibraryIds(), force_new: !!forceNew }),
+      body: JSON.stringify({ loi: c.loi, hien: c.hienRaw, kieu: c.kieu, phong_cach: STYLE, ds_anh: getAllLibraryIds(), force_new: !!forceNew }),
     });
     if (g.da_co && !forceNew && SAVED_FILES.has(g.id)) {
       SCENE_DRAFT = { sceneIdx: ci, ...g, mattedUrl: `/gc/anh/${SAVED_FILES.get(g.id)}` };
@@ -994,7 +1023,7 @@ async function aiMatchCurrentScene(forceNew) {
     } else {
       const isSc = g.loai === 'tranh' || c.kieu === 'tranh' || isFullSceneImg(g.id);
       $('scStatus').innerHTML = `<div class="ok"><span class="spin"></span>Gemini đề xuất <b>@${esc(g.id)}</b> (${esc(g.mo_ta_vi)}) — đang vẽ nháp (~5–8 giây)...</div>`;
-      const v = await api('/api/gc/ve', { method: 'POST', body: JSON.stringify({ id: g.id, loai: isSc ? 'tranh' : 'vat', mo_ta: g.mo_ta_en || g.mo_ta_vi, ngu_canh: c.loi, steps: 6 }) });
+      const v = await api('/api/gc/ve', { method: 'POST', body: JSON.stringify({ id: g.id, loai: isSc ? 'tranh' : 'vat', phong_cach: STYLE, mo_ta: g.mo_ta_en || g.mo_ta_vi, ngu_canh: c.loi, steps: 6 }) });
       const matted = await matteDataUrl(v.dataUrl, !isSc, isSc);
       SCENE_DRAFT = { sceneIdx: ci, ...g, loai: isSc ? 'tranh' : 'vat', mo_ta_en: v.prompt || g.mo_ta_en || g.mo_ta_vi, da_co: false, mattedUrl: matted.dataUrl, ext: matted.ext };
       $('scStatus').innerHTML = `<div class="ok">Đã vẽ xong bản nháp <b>@${esc(g.id)}</b> — ${esc(g.ly_do || g.mo_ta_vi)}</div>`;
@@ -1029,7 +1058,7 @@ async function rerollSceneDraft() {
   try {
     const sc = TL && TL.canh[SCENE_DRAFT.sceneIdx];
     const isSc = SCENE_DRAFT.loai === 'tranh' || isFullSceneImg(SCENE_DRAFT.id);
-    const v = await api('/api/gc/ve', { method: 'POST', body: JSON.stringify({ id: SCENE_DRAFT.id, loai: isSc ? 'tranh' : 'vat', mo_ta: SCENE_DRAFT.mo_ta_en || SCENE_DRAFT.mo_ta_vi, ngu_canh: (sc && sc.loi) || '', steps: 6 }) });
+    const v = await api('/api/gc/ve', { method: 'POST', body: JSON.stringify({ id: SCENE_DRAFT.id, loai: isSc ? 'tranh' : 'vat', phong_cach: STYLE, mo_ta: SCENE_DRAFT.mo_ta_en || SCENE_DRAFT.mo_ta_vi, ngu_canh: (sc && sc.loi) || '', steps: 6 }) });
     const matted = await matteDataUrl(v.dataUrl, !isSc, isSc);
     SCENE_DRAFT.mattedUrl = matted.dataUrl;
     SCENE_DRAFT.ext = matted.ext;
@@ -1297,7 +1326,7 @@ function downloadCover(isWide) {
   const c = document.createElement('canvas');
   c.width = isWide ? 1920 : 1080;
   c.height = isWide ? 1080 : 1920;
-  window.GC.bia(c.getContext('2d', { alpha: false }), TL, { imgs: IMG_OBJ });
+  window.GC.bia(c.getContext('2d', { alpha: false }), TL, { imgs: IMG_OBJ, phong_cach: STYLE });
   const slug = normVi((TL.kb && TL.kb.ten) || 'so_tay_ve_tay').replace(/[^a-z0-9]+/g, '_').replace(/^_|_$/g, '') || 'so_tay_ve_tay';
   c.toBlob(blob => {
     if (!blob) return;
@@ -1321,7 +1350,7 @@ function onSeek(v) { CUR_T = +v; drawNow(); }
 function drawNow() {
   if (!window.GC || !TL) return;
   const cv = $('cv'), ctx = cv.getContext('2d', { alpha: false });
-  window.GC.draw(ctx, TL, CUR_T, { imgs: IMG_OBJ, phude: $('phude').checked });
+  window.GC.draw(ctx, TL, CUR_T, { imgs: IMG_OBJ, phude: $('phude').checked, phong_cach: STYLE });
   $('pvTime').textContent = `${fmtT(CUR_T)} / ${fmtT(TL.T)}`;
   $('seek').value = CUR_T;
   const ci = TL.canh.findIndex(c => CUR_T < c.t1);
@@ -1401,7 +1430,7 @@ async function startRender() {
 
     const r = await api('/api/gc/tao', {
       method: 'POST',
-      body: JSON.stringify({ script, khung: $('khung').value, giong: $('giong').value, nhac: $('nhac').value, nhac_vol: 28, phude: $('phude').checked })
+      body: JSON.stringify({ script, khung: $('khung').value, phong_cach: STYLE, giong: $('giong').value, nhac: $('nhac').value, nhac_vol: 28, phude: $('phude').checked })
     });
     localStorage.setItem('gc_job', r.id);
     watchJob(r.id);

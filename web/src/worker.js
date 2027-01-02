@@ -631,6 +631,8 @@ export default {
         return json({
           co: ds.filter(f => /\.(jpe?g|png|webp)$/i.test(f.name)).map(f => ({ id: f.name.replace(/\.[^.]+$/, ''), file: f.name })),
           gemini: !!env.GEMINI_API_KEY,
+          gemini_img: env.GEMINI_IMAGE_ENABLED === '1',
+          flux_free: !!env.AI,
         });
       }
       if (p === '/api/gc/anh' && req.method === 'POST') {
@@ -675,62 +677,105 @@ export default {
         const moTa = String(b.mo_ta || '').trim().slice(0, 360);
         const nguCanh = String(b.ngu_canh || '').trim().slice(0, 420);
         const isScene = b.loai === 'tranh' || /^(tranh|canh|boi_canh)_/i.test(id);
+        const phongCach = ['vox', 'chan_that', 'mau_nuoc'].includes(b.phong_cach) ? b.phong_cach : 'vox';
+        const isRealistic = phongCach !== 'mau_nuoc';
         const steps = Math.max(4, Math.min(8, Number(b.steps) || 6));
         if (id.length < 2 && moTa.length < 2) return err('Cần nhập tên ảnh và mô tả ngắn.');
 
-        // BƯỚC 1: AI Prompt Engineer (Gemini 2.5 Flash ưu tiên -> dự phòng Workers AI)
+        // BƯỚC 1: AI Prompt Engineer (Gemini 2.5 Flash Text miễn phí -> viết mô tả TẢ THỰC sát câu chuyện!)
         const hasViAccent = /[àáảãạăằắẳẵặâầấẩẫậèéẻẽẹêềếểễệìíỉĩịòóỏõọôồốổỗộơờớởỡợùúủũụưừứửữựỳýỷỹỵđ]/i.test(moTa);
         const hasViAscii = /\b(nguoi|khong|chiec|canh|trong|truoc|sau|dang|nhung|mot|nhieu|duoc|nhu|voi|cho|khi|nay|thay|buoc|vach|thuyen|xoay|chan|xac|tuong|hinh|cua|khep|dong|dau|chay|dung|ngoi|nhin|hoc|lam|viec|cuoc|doi|suy|nghi|tinh|cam|tien|bac|sach|tranh|duong|song|nui)\b/i.test(moTa);
-        const hasEnVisual = /\b(with|wooden|metal|metallic|glass|ceramic|coral|teal|golden|cobalt|yellow|crimson|glowing|floating|simple|classic|modern|vintage|minimalist|open|closed|ajar|swirling|tumbling|stepping|bright|vibrant|polished|sturdy|curved|stacked|sparkling|whirlpool|sailboat|footprints|dice|toolbox|wrench|doorway|compass|lantern|hourglass|lighthouse|ribbon|trophy|mountain|bridge|arrow|winding|path|landscape|watercolor|horizon|waves|misty|forest|desk|harbor)\b/i.test(moTa);
-        const isAlreadyRichEnglish = !!b.raw_prompt
-          || (moTa.split(/\s+/).length >= (isScene ? 9 : 6) && !hasViAccent && !hasViAscii && hasEnVisual
-              && moTa.toLowerCase() !== id.replace(/_/g, ' '));
+        const hasWatercolorClue = /\b(watercolor|pastel\s*tones|hand[- ]drawn|sketchbook|minimalist\s*watercolor)\b/i.test(moTa);
+        const hasEnVisual = /\b(photo|photograph|candid|documentary|cinematic|portrait|person|student|office|desk|coffee|phone|laptop|street|room|kitchen|hand|hands|studio|wooden|metal|glass|ceramic|coral|teal|golden|open|closed|bright|natural|lighting|table|chair|morning|night|book|clock)\b/i.test(moTa);
+        // Nếu người dùng đang chọn phong cách tả thực (vox / chan_that) nhưng mô tả cũ vẫn ghi "watercolor..." -> ép Gemini viết lại thành cảnh đời thực!
+        const forceRewriteToReal = isRealistic && hasWatercolorClue;
+        const isAlreadyRichEnglish = !forceRewriteToReal && (!!b.raw_prompt
+          || (moTa.split(/\s+/).length >= (isScene ? 10 : 7) && !hasViAccent && !hasViAscii && hasEnVisual
+              && moTa.toLowerCase() !== id.replace(/_/g, ' ')));
 
         const cleanPeOut = raw => String(raw || '')
           .replace(/[“”]/g, '"').replace(/[‘’]/g, "'").replace(/[—–]/g, '-')
           .split(/\r?\n/).map(x => x.trim()).filter(Boolean)
           .map(x => x.replace(/^[-*•\d.)\s]+/, '').replace(/^(prompt|subject|description|output)\s*:\s*/i, '').replace(/^["'`]+|["'`]+$/g, '').replace(/\.$/, '').trim())
-          .find(x => x.length >= 6 && x.length <= 260 && !/[àáảãạăằắẳẵặâầấẩẫậèéẻẽẹêềếểễệìíỉĩịòóỏõọôồốổỗộơờớởỡợùúủũụưừứửữựỳýỷỹỵđ]/i.test(x)) || '';
+          .find(x => x.length >= 6 && x.length <= 280 && !/[àáảãạăằắẳẵặâầấẩẫậèéẻẽẹêềếểễệìíỉĩịòóỏõọôồốổỗộơờớởỡợùúủũụưừứửữựỳýỷỹỵđ]/i.test(x)) || '';
 
         let subj = moTa || id.replace(/_/g, ' ');
         if (!isAlreadyRichEnglish) {
-          const pePrompt = isScene
-            ? `You are a senior editorial illustrator art director (The New Yorker / Kinfolk watercolor sketchbook style).
-Decode the scene ID and user input (often Vietnamese WITH or WITHOUT accents) plus narration context into ONE vivid English description (14 to 26 words) of a wide editorial storytelling illustration vignette.
+          const pePrompt = isRealistic
+            ? (isScene
+              ? `You are a Vox / Johnny Harris documentary photo director.
+Convert the scene ID, input description, and Vietnamese narration context into ONE vivid, concrete, grounded English photography description (16 to 28 words) depicting the ACTUAL real-world story moment.
+
+Scene ID: @${id}
+Input: "${moTa || id.replace(/_/g, ' ')}"
+${nguCanh ? `Vietnamese narration context (PRIORITIZE THIS REAL SITUATION): "${nguCanh}"` : ''}
+
+STRICT RULES:
+- Depict a REAL, concrete everyday human moment, workplace, room, street, or real physical scene that directly illustrates the narration.
+- FORBIDDEN abstract clichés: NO lighthouses in storms, NO floating clockwork gears, NO cosmic chessboards, NO misty fantasy cliffs, NO glowing monoliths, NO crystal balls (unless the narration literally mentions them!).
+- People ARE encouraged when natural to the story — prefer cinematic candid angles (over-the-shoulder, side profile, hands working on desk, environmental medium-wide shot) so faces/hands look 100% authentic and natural.
+- Specify real setting, concrete props, natural daylight or warm lamp lighting, and 35mm documentary camera framing.
+- Never include text, letters, numbers, logos, watermarks, or stick figures.
+- Output ONLY one single plain ASCII English line, no quotes, no prefix.`
+              : `You are a Vox editorial cutout studio photographer.
+Convert the asset ID, input, and Vietnamese narration context into ONE concise, concrete English studio product photo description (9 to 18 words) of ONE real-world physical object or clean cutout subject.
+
+Asset ID: @${id}
+Input: "${moTa || id.replace(/_/g, ' ')}"
+${nguCanh ? `Vietnamese narration context: "${nguCanh}"` : ''}
+
+STRICT RULES:
+- Describe ONE real, tangible physical object (real materials: ceramic, brushed aluminum, leather, paper, glass, wood) that directly fits the narration.
+- Avoid abstract metaphors and avoid text/letters/numbers/logos on the object.
+- Output ONLY one single plain ASCII English line, no quotes, no prefix.`)
+            : (isScene
+              ? `You are a senior editorial illustrator art director (warm watercolor sketchbook style).
+Decode the scene ID and user input plus narration context into ONE vivid English description (14 to 26 words) of a wide editorial storytelling watercolor scene.
 
 Scene ID: @${id}
 User input: "${moTa || id.replace(/_/g, ' ')}"
 ${nguCanh ? `Scene narration context (Vietnamese): "${nguCanh}"` : ''}
 
 Rules:
-- Describe a poetic, sunlit, colorful hand-drawn editorial scene (objects, environment, atmospheric metaphor) with open breathing room in the lower corner for text.
+- Describe a warm, sunlit, colorful hand-drawn editorial scene closely illustrating the real situation in the narration.
 - Never include words, letters, numbers, labels, or stick figures.
 - Output ONLY one single plain ASCII English line, no quotes, no prefix.`
-            : `You are an expert AI visual prompt engineer for minimalist flat hand-drawn educational icons.
-Decode the asset ID and user input (IMPORTANT: often UNACCENTED Vietnamese like "xuc xac" = tumbling dice, "dong xoay" = swirling blue whirlpool, "con thuyen" = wooden sailboat, "canh cua khep" = slightly ajar wooden door with golden light, "dau chan" = stepping footprints).
+              : `You are an expert AI visual prompt engineer for minimalist flat hand-drawn educational icons.
+Decode the asset ID and user input plus narration context into ONE concise concrete English description (8 to 18 words) of ONE isolated physical object.
 
 Asset ID: @${id}
 User input: "${moTa || id.replace(/_/g, ' ')}"
 ${nguCanh ? `Scene narration context (Vietnamese): "${nguCanh}"` : ''}
 
-Write ONE concise, concrete English visual description (8 to 18 words) of ONE single iconic physical object that symbolizes this idea.
 Rules:
 - Describe ONLY concrete shapes, colors, and visual details of one isolated physical object.
-- Never put words, letters, numbers, or labels on the object. Never depict human stick figures.
-- Output ONLY one single plain ASCII English line, no quotes, no prefix, no explanation.`;
-          const tr = await goiGeminiText(env, pePrompt, t => !!cleanPeOut(t), 300);
+- Never include words, letters, numbers, labels, or stick figures.
+- Output ONLY one single plain ASCII English line, no quotes, no prefix.`);
+          const tr = await goiGeminiText(env, pePrompt, t => !!cleanPeOut(t), 320);
           const peClean = cleanPeOut(tr.t);
           if (peClean) subj = peClean;
         }
-        subj = subj.replace(/\b(sketchbook|notebook|spiral\s*binding|paper\s*page|wooden\s*desk)\b/gi, '').replace(/\s{2,}/g, ' ').trim();
+        subj = subj.replace(/\b(sketchbook|notebook\s*page|spiral\s*binding|watercolor\s*border)\b/gi, '').replace(/\s{2,}/g, ' ').trim();
 
-        // BƯỚC 2: Vẽ bằng Gemini Nano Banana (ưu tiên hàng đầu!) -> dự phòng Flux Schnell miễn phí nếu Gemini lỗi
-        const artPrompt = isScene
-          ? `Editorial hand-drawn dark slate-navy ink (#24303C) and luminous watercolor illustration of ${subj}, painted directly onto warm sunlit cream cotton paper (#FBF8F0), cheerful editorial marker accents in coral red (#E6544F), teal green (#2E9B88), golden yellow (#E8B339) and cobalt blue (#4C72C4), soft organic unpainted #FBF8F0 warm cream paper edges melting gently around the borders, generous clean open cream paper breathing room in the lower area for typography, expressive magazine illustration style, purely visual with zero text, zero letters, zero numbers, zero borders`
-          : `Clean 2D flat hand-inked spot illustration of ONE isolated ${subj} floating centered on a plain pure solid #FFFFFF white background, crisp uniform dark slate-navy ink contour outline (#24303C), smooth lively marker and watercolor fills in coral red (#E6544F), teal green (#2E9B88), golden yellow (#E8B339) and cobalt blue (#4C72C4), charming modern editorial sketchbook icon style, generous empty pure white margin all around, purely visual with zero text, zero letters, zero numbers`;
+        // BƯỚC 2: Tạo ảnh miễn phí 100% bằng Cloudflare Flux-1-Schnell (chỉ gọi Gemini Image nếu người dùng chủ động bật GEMINI_IMAGE_ENABLED=1 sau khi mở billing)
+        let artPrompt = '';
+        if (phongCach === 'vox') {
+          artPrompt = isScene
+            ? `Editorial documentary 35mm film photograph of ${subj}, authentic candid real-life moment, warm natural daylight, crisp focus, rich magazine photojournalism color grading, subtle natural grain, clean composition, purely visual with zero text, zero letters, zero logos, zero watermarks, zero borders`
+            : `Crisp high-resolution studio cutout photograph of ONE isolated ${subj} floating centered on a completely flat pure solid #FFFFFF white background, sharp clean silhouette edges, bright even studio lighting, generous empty pure white margin all around, zero cast shadow on border, purely visual with zero text, zero letters, zero logos, zero watermarks`;
+        } else if (phongCach === 'chan_that') {
+          artPrompt = isScene
+            ? `Cinematic realistic documentary photograph of ${subj}, authentic real-world scene, natural lighting, 35mm lens shallow depth of field, sharp realistic details, true-to-life colors, purely visual with zero text, zero letters, zero logos, zero watermarks, zero borders`
+            : `Crisp realistic studio photograph of ONE isolated ${subj} centered on a completely flat pure solid #FFFFFF white background, sharp focus, natural studio lighting, generous empty pure white margin all around, purely visual with zero text, zero letters, zero logos, zero watermarks`;
+        } else {
+          artPrompt = isScene
+            ? `Editorial hand-drawn dark slate-navy ink (#24303C) and luminous watercolor illustration of ${subj}, painted directly onto warm sunlit cream cotton paper (#FBF8F0), cheerful editorial marker accents in coral red (#E6544F), teal green (#2E9B88), golden yellow (#E8B339) and cobalt blue (#4C72C4), soft organic unpainted #FBF8F0 warm cream paper edges melting gently around the borders, generous clean open cream paper breathing room in the lower area for typography, expressive magazine illustration style, purely visual with zero text, zero letters, zero numbers, zero borders`
+            : `Clean 2D flat hand-inked spot illustration of ONE isolated ${subj} floating centered on a plain pure solid #FFFFFF white background, crisp uniform dark slate-navy ink contour outline (#24303C), smooth lively marker and watercolor fills in coral red (#E6544F), teal green (#2E9B88), golden yellow (#E8B339) and cobalt blue (#4C72C4), charming modern editorial sketchbook icon style, generous empty pure white margin all around, purely visual with zero text, zero letters, zero numbers`;
+        }
 
         let dataUrl = '', engine = '', gemErr = '';
-        if (env.GEMINI_API_KEY) {
+        const useGeminiImg = env.GEMINI_API_KEY && (env.GEMINI_IMAGE_ENABLED === '1' || b.engine === 'gemini');
+        if (useGeminiImg) {
           const gRes = await veGeminiAnh(env, artPrompt, isScene ? '16:9' : '1:1');
           if (gRes.dataUrl) {
             dataUrl = gRes.dataUrl;
@@ -749,13 +794,13 @@ Rules:
           } catch (aiErr) {
             const msg = String(aiErr && aiErr.message || aiErr);
             if (/429|quota|limit|neuron|capacity/i.test(msg)) {
-              return err('Cả Gemini (' + (gemErr || 'lỗi') + ') và Flux miễn phí đều đang chạm hạn mức. Bạn có thể tự tải ảnh lên từ máy hoặc thử lại sau.', 429);
+              return err('Flux miễn phí trên Cloudflare đang chạm hạn mức ngày. Bạn có thể tự tải ảnh từ máy hoặc thử lại sau.', 429);
             }
             return err('AI vẽ gặp lỗi: ' + (gemErr ? `Gemini [${gemErr}] · ` : '') + msg.slice(0, 140), 502);
           }
         }
         if (!dataUrl) return err('AI chưa trả về ảnh (' + (gemErr || 'thử bấm Vẽ lại sau vài giây') + ').', 502);
-        return json({ ok: true, draft: true, id, loai: isScene ? 'tranh' : 'vat', engine, prompt: subj, dataUrl });
+        return json({ ok: true, draft: true, id, loai: isScene ? 'tranh' : 'vat', phong_cach: phongCach, engine, prompt: subj, dataUrl });
       }
       // ---------- GEMINI AI ART DIRECTOR: Tự viết mới / biến hóa bố cục / viết bộ bài đăng SEO ----------
       if (p === '/api/gc/dao-dien' && req.method === 'POST') {
@@ -770,6 +815,8 @@ Rules:
         const giong = String(b.giong || 'Hải Đăng').slice(0, 40);
         const nhac = String(b.nhac || 'nhe_nhang').replace(/[^a-z0-9_]/g, '').slice(0, 40) || 'nhe_nhang';
         const phude = b.phude ? 'bat' : 'tat';
+        const phongCach = ['vox', 'chan_that', 'mau_nuoc'].includes(b.phong_cach) ? b.phong_cach : 'vox';
+        const isRealistic = phongCach !== 'mau_nuoc';
         const scenes = Math.max(7, Math.round(len / 8));
         const words = Math.round(len * 3.1);
 
@@ -777,8 +824,8 @@ Rules:
           const mCode = String(raw || '').match(/```[a-z]*\n([\s\S]*?)```/i);
           let out = (mCode ? mCode[1] : String(raw || '')).replace(/\r\n/g, '\n').trim();
           out = out
-            .replace(/^#{1,6}\s+(?=(?:TÊN|KHUNG|GIỌNG|NHẠC|PHỤ ĐỀ|ẢNH|BÀI |BÌNH LUẬN GHIM|TIÊU ĐỀ))/gmi, '')
-            .replace(/^\*\*\s*(TÊN|KHUNG|GIỌNG|NHẠC|PHỤ ĐỀ|ẢNH|LỜI|HIỆN|BÀI YOUTUBE|BÀI TIKTOK|BÀI FACEBOOK|BÌNH LUẬN GHIM|TIÊU ĐỀ)\s*:?\s*\*\*\s*:?\s*/gmi, '$1: ')
+            .replace(/^#{1,6}\s+(?=(?:TÊN|KHUNG|GIỌNG|NHẠC|PHỤ ĐỀ|PHONG CÁCH|ẢNH|BÀI |BÌNH LUẬN GHIM|TIÊU ĐỀ))/gmi, '')
+            .replace(/^\*\*\s*(TÊN|KHUNG|GIỌNG|NHẠC|PHỤ ĐỀ|PHONG CÁCH|ẢNH|LỜI|HIỆN|BÀI YOUTUBE|BÀI TIKTOK|BÀI FACEBOOK|BÌNH LUẬN GHIM|TIÊU ĐỀ)\s*:?\s*\*\*\s*:?\s*/gmi, '$1: ')
             .replace(/^(---\s*)\*\*\s*(CẢNH|CANH)\s*:?\s*\*\*\s*:?\s*/gmi, '$1CẢNH: ')
             .replace(/^ẢNH:\s*$/gmi, '')
             .replace(/^((?:ẢNH:\s*)?@[a-z0-9_]+\s*=\s*)["'`“”](.+)["'`“”]\s*$/gmi, '$1$2')
@@ -821,16 +868,26 @@ TRẢ VỀ DUY NHẤT 4 MỤC TRÊN (bắt đầu ngay bằng dòng "BÀI YOUTUB
         if (mode === 'viet' && topic.length < 2 && idea.length < 6) return err('Hãy nhập Chủ đề hoặc Ý tưởng ở Bước 1 trước.');
         if (mode === 'remix' && oldScript.length < 30) return err('Hãy dán kịch bản vào Bước 2 trước khi nhờ Gemini biến hóa bố cục.');
 
+        const visualRule = isRealistic
+          ? `LUẬT HÌNH ẢNH TẢ THỰC SÁT CÂU CHUYỆN — PHONG CÁCH ${phongCach === 'vox' ? 'VOX CẮT DÁN TẠP CHÍ (DÙNG ẢNH CHỤP ĐỜI THỰC)' : 'ẢNH CHỤP PHÓNG SỰ CHÂN THỰC'}:
+- CÂU LỜI KỂ CHUYỆN GÌ → MÔ TẢ ĐÚNG KHUNG CẢNH ĐỜI THỰC ĐÓ (con người thật, bối cảnh thật: bàn làm việc, phòng học, quán cà phê, đường phố, căn phòng ban đêm, phòng họp, đôi tay cầm sổ/điện thoại...).
+- TUYỆT ĐỐI CẤM dùng ẩn dụ trừu tượng sáo rỗng như: ngọn hải đăng giữa sóng, bánh răng bay giữa mây, bàn cờ vũ trụ, vách đá sương mù, quả cầu pha lê, cánh cổng phát sáng — TRỪ KHI câu LỜI thực sự nhắc trực tiếp đến vật đó!
+- ĐƯỢC PHÉP VÀ KHUYẾN KHÍCH có CON NGƯỜI THẬT trong ảnh (ưu tiên góc sau vai, góc nghiêng, cận đôi tay, góc rộng tự nhiên để ảnh thật 100% — KHÔNG stickman!).
+- Khai báo đầu bài cho MỌI mã @tranh_... (ảnh chụp toàn cảnh 16:9) và @ma_vat (ảnh chụp studio 1 vật tách nền):
+  VD: ẢNH: @tranh_khuya_dien_thoai = candid documentary 35mm photo over the shoulder of a young person sitting on bed late at night scrolling a glowing smartphone, warm bedside lamp, open book beside
+  VD: @ly_ca_phe_ban = crisp studio cutout photo of a ceramic coffee mug next to a yellow notepad on pure white background`
+          : `LUẬT HÌNH ẢNH MÀU NƯỚC SÁNG ẤM:
+- Mọi mã @tranh_... (tranh màu nước toàn cảnh) và @ma_... (đồ vật vẽ tay đơn lập) phải bám sát tình huống thực tế của câu LỜI, tránh ẩn dụ quá xa rời nội dung. Khai báo từng dòng dạng "ẢNH: @ma = mô tả tiếng Anh..." ở đầu kịch bản (KHÔNG đặt mô tả trong ngoặc kép).`;
+
         const styleSpec = `HỆ THỐNG 9 HÌNH THÁI SÁNG TẠO (100% NỀN GIẤY SÁNG ẤM — TUYỆT ĐỐI KHÔNG DÙNG NỀN ĐEN / ĐẢO CỰC):
-1) tranh (Tranh màu nước toàn khung hòa nền giấy — DÙNG CHO 35–45% SỐ CẢNH KỂ CHUYỆN ĐẮT GIÁ!):
+1) tranh (${isRealistic ? 'Ảnh chụp đời thực cắt dán VOX / khung phóng sự — DÙNG CHO 35–45% SỐ CẢNH KỂ CHUYỆN ĐẮT GIÁ!' : 'Tranh màu nước toàn khung hòa nền giấy — DÙNG CHO 35–45% SỐ CẢNH KỂ CHUYỆN!'}):
    Cú pháp HIỆN: @tranh_<ten_khong_dau> | <câu chữ ngắn 4–10 từ có *từ nhấn* / ==highlight==>
-   Khai báo đầu bài: ẢNH: @tranh_<ten> = <mô tả tiếng Anh 14–24 từ về 1 khung cảnh màu nước sáng ấm có chiều sâu, KHÔNG chữ/số/stickman>
-2) lồng chữ (Chữ khổng lồ lồng đồ vật trực tiếp giữa câu kiểu motion graphic):
-   HIỆN: ĐỪNG [@dong_ho_vo] *CHỜ ĐỢI* | HÃY [@la_ban_vang] ==BẮT ĐẦU==
+2) lồng chữ (Chữ khổng lồ lồng vật thể thật trực tiếp giữa câu kiểu VOX motion graphic):
+   HIỆN: ĐỪNG [@dien_thoai_sang] *LƯỚT MÃI* | HÃY [@cuon_so_mo] ==BẮT ĐẦU==
 3) gạch sửa (Cú twist / phản biện mạnh — tự động bật Silence Drop ngắt nhạc 2 giây! Gạch xoẹt đỏ câu sai → viết sửa tay phía dưới):
    HIỆN: <Quan niệm cũ sai> | <Sự thật sắc bén có *từ nhấn* & ==highlight==>
    (Có thể thêm 1 đồ vật ở vế 3: ... | @ma_vat)
-4) đường cong (Đồ thị vẽ tay sống có đường kỳ vọng nét đứt + chấm phát sáng):
+4) đường cong (Đồ thị vẽ tay sống kiểu VOX có đường kỳ vọng nét đứt + chấm phát sáng):
    HIỆN: <thung_lung|tang|song|giam|cat_nhau> | <Trục X> -> <Trục Y> | <Điểm ngoặt> -> <Điểm *bứt phá*>
 5) cân nghiêng (Cân bập bênh cơ học động nghiêng theo bên thắng — thay cho bảng so sánh cứng):
    HIỆN: @vat_nhe : <Bên nhẹ/ảo tưởng> | @vat_nang : <Bên nặng/*thực tế*>
@@ -838,23 +895,24 @@ TRẢ VỀ DUY NHẤT 4 MỤC TRÊN (bắt đầu ngay bằng dòng "BÀI YOUTUB
    HIỆN: @vat_noi : <Bề nổi *10%*> | <Tầng ẩn 1> ; <Tầng ẩn 2> ; <Tầng ẩn 3 ==đắt giá==>
 7) hành trình (Con đường nét đứt chữ S có camera bay bám dọc 3–4 cột mốc):
    HIỆN: @vat_1 : <Chặng 1> | @vat_2 : <Chặng 2> | @vat_3 : <Chặng *đích*>
-8) truyện tranh (2–4 mảnh giấy note dán băng dính washi bật nối tiếp kiểu tạp chí):
+8) truyện tranh (2–4 mảnh ảnh dán băng dính washi bật nối tiếp kiểu tạp chí):
    HIỆN: @vat_1 : <Ý 1> | @vat_2 : <Ý 2> | @vat_3 : <Ý *chốt*>
-9) tỉ lệ (Vòng tròn màu nước đếm số chạy sống 0% -> X%):
+9) tỉ lệ (Vòng tròn đếm số chạy sống 0% -> X%):
    HIỆN: 85% | <Câu chốt có *từ nhấn* và ==highlight==> | <Chú thích ngắn>
 (Ngoài ra có thể dùng "tiêu đề" 1 lần đầu video và "đơn" tối đa 1–2 lần, KHÔNG lạm dụng!)
 
+${visualRule}
+
 LUẬT CHỐNG LẶP CỨNG & ĐỊNH DẠNG SẠCH (BẮT BUỘC TUÂN THỦ):
 - TUYỆT ĐỐI KHÔNG lặp lại cùng 1 kiểu cảnh trong 3 cảnh liên tiếp!
-- Cả video phải dùng ÍT NHẤT 6–8 kiểu hình thái KHÁC NHAU trong danh sách 9 kiểu trên (ưu tiên có 4–6 cảnh "tranh" toàn khung + ít nhất 1 cảnh "gạch sửa" + "lồng chữ" + "đường cong" + "cân nghiêng"/"tầng ẩn"/"hành trình"/"truyện tranh"/"tỉ lệ").
+- Cả video phải dùng ÍT NHẤT 6–8 kiểu hình thái KHÁC NHAU trong danh sách 9 kiểu trên (ưu tiên có 4–6 cảnh "tranh" đời thực + ít nhất 1 cảnh "gạch sửa" + "lồng chữ" + "đường cong" + "cân nghiêng"/"tầng ẩn"/"hành trình"/"truyện tranh"/"tỉ lệ").
 - Phá nhịp điệu: xen kẽ 3–4 cảnh CỰC NGẮN (4–9 tiếng, ~1.5–2 giây) với các cảnh giải thích sâu 16–24 tiếng (~4–5 giây).
-- Mọi mã @tranh_... (tranh toàn cảnh) và @ma_... (đồ vật đơn lập) mới dùng đều BẮT BUỘC khai báo từng dòng dạng "ẢNH: @ma = mô tả tiếng Anh..." ở phần đầu kịch bản (KHÔNG đặt mô tả trong dấu ngoặc kép).
-- TUYỆT ĐỐI KHÔNG dùng dấu ** in đậm quanh TÊN:, KHUNG:, GIỌNG:, NHẠC:, PHỤ ĐỀ:, ẢNH:, CẢNH:, LỜI:, HIỆN:, BÀI YOUTUBE:, BÀI TIKTOK:, BÀI FACEBOOK:, BÌNH LUẬN GHIM:.
+- TUYỆT ĐỐI KHÔNG dùng dấu ** in đậm quanh TÊN:, KHUNG:, PHONG CÁCH:, GIỌNG:, NHẠC:, PHỤ ĐỀ:, ẢNH:, CẢNH:, LỜI:, HIỆN:, BÀI YOUTUBE:, BÀI TIKTOK:, BÀI FACEBOOK:, BÌNH LUẬN GHIM: và KHÔNG đặt mô tả ảnh trong dấu ngoặc kép.
 - Chỉ bọc 1–2 từ đắt giá trong *...* (tô đỏ + phóng to + vật lý chữ) và 1 cụm ngắn trong ==...== (bút highlight vàng).`;
 
         const prompt = mode === 'remix'
-          ? `Bạn là Đạo diễn Nghệ thuật Motion Essay hàng đầu (phong cách sổ tay màu nước hiện đại, 100% sáng ấm, KHÔNG nền đen).
-Nhiệm vụ: Giữ nguyên toàn bộ câu LỜI tiếng Việt hay và mạch kể của kịch bản gốc bên dưới (chỉ tách/gọn lại nếu cần tạo nhịp), nhưng ĐẬP BỎ toàn bộ các bố cục lặp đi lặp lại (như đơn / so sánh / danh sách đều tăm tắp) để BIẾN HÓA thành 1 kịch bản đa hình thái cực kỳ sáng tạo, mỗi cảnh một trải nghiệm thị giác bất ngờ!
+          ? `Bạn là Đạo diễn Nghệ thuật Video Explainer hàng đầu phong cách ${isRealistic ? 'VOX Editorial / Johnny Harris (ảnh chụp đời thực cắt dán trên giấy sáng ấm)' : 'sổ tay màu nước hiện đại'} (100% sáng ấm, KHÔNG nền đen).
+Nhiệm vụ: Giữ nguyên toàn bộ câu LỜI tiếng Việt hay và mạch kể của kịch bản gốc bên dưới (chỉ tách/gọn lại nếu cần tạo nhịp), ĐẬP BỎ toàn bộ các bố cục lặp đi lặp lại VÀ THAY THẾ mọi ảnh ẩn dụ trừu tượng sáo rỗng bằng mô tả ảnh đời thực sát 100% câu chuyện!
 
 ${styleSpec}
 
@@ -863,14 +921,15 @@ ${postSpec}
 KỊCH BẢN GỐC CẦN BIẾN HÓA:
 ${oldScript}
 
-TRẢ VỀ DUY NHẤT TOÀN BỘ KỊCH BẢN MỚI KÈM 4 MỤC BÀI ĐĂNG Ở CUỐI (bắt đầu từ TÊN:, KHUNG:, GIỌNG:, NHẠC:, PHỤ ĐỀ:, danh sách ẢNH: ..., các khối --- CẢNH: / LỜI: / HIỆN:, rồi BÀI YOUTUBE / BÀI TIKTOK / BÀI FACEBOOK / BÌNH LUẬN GHIM), KHÔNG giải thích thêm bên ngoài.`
-          : `Bạn là Biên kịch kiêm Đạo diễn Nghệ thuật Motion Essay hàng đầu (phong cách sổ tay màu nước hiện đại, 100% tông sáng ấm, KHÔNG nền đen, KHÔNG stickman).
-Hãy viết kịch bản video tiếng Việt cực cuốn, giàu hình ảnh ẩn dụ cho chủ đề: "${topic || 'theo dàn ý dưới đây'}"
+TRẢ VỀ DUY NHẤT TOÀN BỘ KỊCH BẢN MỚI KÈM 4 MỤC BÀI ĐĂNG Ở CUỐI (bắt đầu từ TÊN:, KHUNG:, PHONG CÁCH: ${phongCach}, GIỌNG:, NHẠC:, PHỤ ĐỀ:, danh sách ẢNH: ..., các khối --- CẢNH: / LỜI: / HIỆN:, rồi BÀI YOUTUBE / BÀI TIKTOK / BÀI FACEBOOK / BÌNH LUẬN GHIM), KHÔNG giải thích thêm bên ngoài.`
+          : `Bạn là Biên kịch kiêm Đạo diễn Nghệ thuật Video Explainer hàng đầu phong cách ${isRealistic ? 'VOX Editorial / Johnny Harris (ảnh chụp đời thực cắt dán trên giấy sáng ấm)' : 'sổ tay màu nước hiện đại'} (100% sáng ấm, KHÔNG nền đen, KHÔNG stickman).
+Hãy viết kịch bản video tiếng Việt cực cuốn, giàu tình huống thực tế gần gũi cho chủ đề: "${topic || 'theo dàn ý dưới đây'}"
 ${idea ? `Ý tưởng / Dàn ý chi tiết:\n${idea}\n` : ''}Độ dài mục tiêu: khoảng ${len} giây (~${scenes} cảnh, tổng lời đọc khoảng ${words} tiếng).
 
 Phần đầu kịch bản BẮT BUỘC ghi đúng (KHÔNG dùng dấu ** in đậm):
 TÊN: <Tiêu đề hấp dẫn, gọn>
 KHUNG: ${khung}
+PHONG CÁCH: ${phongCach}
 GIỌNG: ${giong}
 NHẠC: ${nhac}
 PHỤ ĐỀ: ${phude}
@@ -893,6 +952,8 @@ TRẢ VỀ DUY NHẤT TOÀN BỘ KỊCH BẢN KÈM 4 MỤC BÀI ĐĂNG Ở CUỐ
         const loi = String(b.loi || '').trim().slice(0, 600);
         const hien = String(b.hien || '').trim().slice(0, 300);
         const kieu = String(b.kieu || 'don').trim().slice(0, 40);
+        const phongCach = ['vox', 'chan_that', 'mau_nuoc'].includes(b.phong_cach) ? b.phong_cach : 'vox';
+        const isRealistic = phongCach !== 'mau_nuoc';
         const forceNew = !!b.force_new;
         const ds = Array.isArray(b.ds_anh) ? b.ds_anh.map(x => String(x || '').replace(/[^a-z0-9_]/g, '')).filter(Boolean).slice(0, 120) : [];
         if (loi.length < 4) return err('Cảnh này chưa có câu LỜI để gợi ý hình.');
@@ -903,16 +964,18 @@ TRẢ VỀ DUY NHẤT TOÀN BỘ KỊCH BẢN KÈM 4 MỤC BÀI ĐĂNG Ở CUỐ
         };
         const isSceneMode = kieu === 'tranh';
         const rule = isSceneMode
-          ? `Đây là cảnh TRANH TOÀN CẢNH ("tranh"): BẮT BUỘC sáng tạo 1 mã tranh mới bắt đầu bằng "tranh_" (VD: tranh_con_duong_suong), đặt da_co=false, mo_ta_en mô tả khung cảnh màu nước rộng 14–22 từ.`
+          ? (isRealistic
+            ? `Đây là cảnh ẢNH ĐỜI THỰC ("tranh"): BẮT BUỘC sáng tạo 1 mã mới bắt đầu bằng "tranh_" (VD: tranh_ban_lam_viec_dem), đặt da_co=false, mo_ta_en mô tả 1 bức ảnh chụp chân thực 16–24 từ về đúng tình huống đời thực trong câu LỜI (KHÔNG ẩn dụ sáo rỗng như hải đăng/bánh răng/bàn cờ).`
+            : `Đây là cảnh TRANH TOÀN CẢNH ("tranh"): BẮT BUỘC sáng tạo 1 mã tranh mới bắt đầu bằng "tranh_" (VD: tranh_hoc_tap_sang), đặt da_co=false, mo_ta_en mô tả khung cảnh màu nước sát nội dung 14–22 từ.`)
           : forceNew
-            ? `BẮT BUỘC sáng tạo 1 mã đồ vật MỚI (không trùng kho: ${ds.join(', ')}) thật sát và giàu hình ảnh ẩn dụ với câu LỜI, đặt da_co=false.`
-            : `Nếu trong kho (${ds.join(', ')}) đã có mã KHỚP SÁT 100% với ý chính câu LỜI thì chọn đúng mã đó (da_co=true); nếu không thì sáng tạo 1 mã đồ vật MỚI hoàn toàn sát nội dung (da_co=false).`;
-        const prompt = `Bạn là đạo diễn hình ảnh video giải thích phong cách "Sổ tay vẽ tay" (KHÔNG stickman, KHÔNG chữ/số trong hình).
+            ? `BẮT BUỘC sáng tạo 1 mã vật thể/hình ảnh MỚI (không trùng kho: ${ds.join(', ')}) thật sát thực tế với câu LỜI, đặt da_co=false.`
+            : `Nếu trong kho (${ds.join(', ')}) đã có mã KHỚP SÁT 100% với ý chính câu LỜI thì chọn đúng mã đó (da_co=true); nếu không thì sáng tạo 1 mã MỚI sát thực tế câu LỜI (da_co=false).`;
+        const prompt = `Bạn là đạo diễn hình ảnh video giải thích phong cách ${isRealistic ? '"VOX Cắt dán & Ảnh phóng sự chân thực" (dùng ảnh chụp đời thực, KHÔNG ẩn dụ trừu tượng sáo rỗng, KHÔNG stickman, KHÔNG chữ trong ảnh)' : '"Sổ tay vẽ tay" (KHÔNG stickman, KHÔNG chữ trong hình)'}.
 Câu LỜI của cảnh (${kieu}): "${loi}"
 Dòng HIỆN hiện tại: "${hien}"
 ${rule}
 Trả về DUY NHẤT 1 JSON hợp lệ (không giải thích thêm ngoài JSON):
-{"da_co":false,"id":"ma_khong_dau_ngan","mo_ta_vi":"mô tả ngắn tiếng Việt 4-10 từ","mo_ta_en":"concise concrete visual description in English, no text/letters","ly_do":"giải thích 1 câu ngắn vì sao khớp câu LỜI"}`;
+{"da_co":false,"id":"ma_khong_dau_ngan","mo_ta_vi":"mô tả ngắn tiếng Việt 4-10 từ","mo_ta_en":"concise concrete real-world visual description in English, no text/letters","ly_do":"giải thích 1 câu ngắn vì sao khớp câu LỜI"}`;
         const { t, loi: errMsg } = await goiGeminiText(env, prompt, x => !!parseJsonObj(x), 800);
         const obj = parseJsonObj(t);
         if (!obj) return err('AI chưa gợi ý được hình phù hợp (' + (errMsg || 'thử bấm lại') + ').', 502);
@@ -974,6 +1037,7 @@ Nếu thấy mọi cảnh đã ổn hết, trả về [].`;
         const job = JSON.stringify({
           id, script,
           khung: ['ngang', 'doc', 'ca_hai'].includes(d.khung) ? d.khung : 'ngang',
+          phong_cach: ['vox', 'chan_that', 'mau_nuoc'].includes(d.phong_cach) ? d.phong_cach : 'vox',
           giong: String(d.giong || 'Hải Đăng').slice(0, 40),
           nhac: String(d.nhac || 'nhe_nhang').replace(/[^a-z0-9_]/g, '').slice(0, 40),
           nhac_vol: Math.max(0, Math.min(100, Number(d.nhac_vol ?? 28) || 0)),
