@@ -243,8 +243,8 @@ function drawBackdropLayer(g, c, W, H, camDx, camDy, sceneU) {
   const px = cl(camDx * 0.35, -BG_BLEED + 6, BG_BLEED - 6);
   const py = cl(camDy * 0.35, -BG_BLEED + 6, BG_BLEED - 6);
   g.drawImage(getPaper(W, H), -BG_BLEED + px, -BG_BLEED + py);
-  // bỏ watermark ở cảnh tranh toàn khung để bức vẽ trọn vẹn đẹp mắt
-  if (c && c.kieu === 'tranh') return;
+  // bỏ watermark ở cảnh tranh, chương, báo chí, bảng ghim để bố cục trọn vẹn sạch mắt
+  if (c && (c.kieu === 'tranh' || c.kieu === 'chuong' || c.kieu === 'bao_chi' || c.kieu === 'bang_ghim')) return;
   const kw = extractSceneKeyword(c);
   const wc = getBackdropWordCanvas(kw);
   if (wc) {
@@ -505,6 +505,147 @@ function drawWashiTape(g, cx, cy, w, h, ang, col = 'rgba(232, 179, 57, 0.62)') {
   g.strokeStyle = 'rgba(255,255,255,0.35)'; g.lineWidth = 1.2;
   g.beginPath(); g.moveTo(-w / 2 + 8, -h / 2 + 4); g.lineTo(w / 2 - 8, -h / 2 + 4); g.stroke();
   g.restore();
+}
+
+// đinh ghim 3D tròn nổi (dùng cho bảng ghim điều tra VOX)
+function drawPushpin(g, cx, cy, col = RED, prog = 1) {
+  const p = cl(prog); if (p <= 0.01) return;
+  const sc = ezOutBack(p, 1.5);
+  g.save();
+  g.translate(cx, cy);
+  g.scale(sc, sc);
+  // bóng đổ xiên của đầu đinh ghim xuống giấy
+  g.fillStyle = 'rgba(20, 28, 36, 0.28)';
+  g.beginPath(); g.ellipse(4, 7, 13, 11, 0.2, 0, Math.PI * 2); g.fill();
+  // thân đinh & đầu tròn nổi
+  g.fillStyle = col;
+  g.beginPath(); g.arc(0, 0, 14, 0, Math.PI * 2); g.fill();
+  g.strokeStyle = 'rgba(20, 28, 36, 0.35)'; g.lineWidth = 2; g.stroke();
+  // vòng trong & ánh bóng
+  g.fillStyle = 'rgba(255,255,255,0.18)';
+  g.beginPath(); g.arc(-2, -2, 9, 0, Math.PI * 2); g.fill();
+  g.fillStyle = 'rgba(255,255,255,0.72)';
+  g.beginPath(); g.arc(-4.5, -4.5, 3.6, 0, Math.PI * 2); g.fill();
+  g.restore();
+}
+
+// sợi chỉ đỏ điều tra nối 2 đầu đinh ghim (có độ võng vật lý nhẹ + đổ bóng)
+function drawRedYarn(g, x1, y1, x2, y2, prog = 1, sag = 28) {
+  const p = ezOutExpo(cl(prog)); if (p <= 0.01) return;
+  const mx = (x1 + x2) / 2;
+  const my = (y1 + y2) / 2 + sag;
+  const N = 28, end = Math.max(2, Math.round(N * p));
+  const trace = (ox, oy) => {
+    g.beginPath();
+    for (let i = 0; i <= end; i++) {
+      const u = Math.min(p, i / N);
+      const x = (1 - u) * (1 - u) * x1 + 2 * (1 - u) * u * mx + u * u * x2 + ox + jn(0.45);
+      const y = (1 - u) * (1 - u) * y1 + 2 * (1 - u) * u * my + u * u * y2 + oy + jn(0.45);
+      i === 0 ? g.moveTo(x, y) : g.lineTo(x, y);
+    }
+  };
+  g.save();
+  g.lineCap = 'round'; g.lineJoin = 'round';
+  g.strokeStyle = 'rgba(20, 28, 36, 0.16)'; g.lineWidth = 5.5;
+  trace(3, 6); g.stroke();
+  g.strokeStyle = '#C93430'; g.lineWidth = 4.6;
+  trace(0, 0); g.stroke();
+  g.strokeStyle = 'rgba(255, 195, 185, 0.45)'; g.lineWidth = 1.4;
+  trace(-0.8, -1.0); g.stroke();
+  g.restore();
+}
+
+// khung ảnh Polaroid có cằm giấy trắng viết tay (dùng cho cảnh tranh xếp chồng & bảng ghim)
+function drawPolaroidFrame(g, im, cx, cy, cw, ch, tilt, label, prog, seed = 11, fallbackTk = null, t = 0, imgs = null) {
+  const p = cl(prog); if (p <= 0.01) return;
+  const u = ezOutExpo(p);
+  const sc = 0.84 + 0.16 * ezOutBack(p, 1.35);
+  const pad = Math.max(12, Math.round(cw * 0.042));
+  const chin = label ? Math.max(54, Math.round(ch * 0.19)) : Math.max(26, Math.round(ch * 0.10));
+  const imgW = cw - pad * 2;
+  const imgH = ch - pad - chin;
+
+  g.save();
+  g.globalAlpha *= cl(u * 2.2);
+  g.translate(cx, cy + (1 - u) * 34);
+  g.rotate(tilt);
+  g.scale(sc, sc);
+  // tờ polaroid giấy trắng kem + bóng đổ sâu
+  g.save();
+  g.shadowColor = 'rgba(30, 38, 48, 0.24)'; g.shadowBlur = 24; g.shadowOffsetX = 6; g.shadowOffsetY = 12;
+  g.fillStyle = '#FFFDF9';
+  g.beginPath(); g.roundRect(-cw / 2, -ch / 2, cw, ch, 6); g.fill();
+  g.restore();
+  g.strokeStyle = 'rgba(164, 150, 128, 0.40)'; g.lineWidth = 1.6;
+  g.beginPath(); g.roundRect(-cw / 2, -ch / 2, cw, ch, 6); g.stroke();
+
+  const ix = -cw / 2 + pad, iy = -ch / 2 + pad;
+  if (im && (im.naturalWidth || im.width)) {
+    const iw = im.naturalWidth || im.width, ih = im.naturalHeight || im.height;
+    const isPhoto = isFullSceneId(fallbackTk && fallbackTk.id) || (iw / ih > 1.15);
+    g.save();
+    g.beginPath(); g.rect(ix, iy, imgW, imgH); g.clip();
+    if (isPhoto) {
+      const k = Math.max(imgW / iw, imgH / ih) * 1.03;
+      const dw = iw * k, dh = ih * k;
+      g.drawImage(im, ix + (imgW - dw) / 2, iy + (imgH - dh) / 2, dw, dh);
+      g.fillStyle = 'rgba(251, 243, 226, 0.05)'; g.fillRect(ix, iy, imgW, imgH);
+    } else {
+      g.fillStyle = '#F6F1E6'; g.fillRect(ix, iy, imgW, imgH);
+      const pc = prepImg(im, 'auto').canvas;
+      const k = Math.min((imgW * 0.82) / pc.width, (imgH * 0.82) / pc.height);
+      g.drawImage(pc, ix + (imgW - pc.width * k) / 2, iy + (imgH - pc.height * k) / 2, pc.width * k, pc.height * k);
+    }
+    g.restore();
+    g.strokeStyle = 'rgba(36, 48, 60, 0.14)'; g.lineWidth = 1.2; g.strokeRect(ix, iy, imgW, imgH);
+  } else if (fallbackTk) {
+    g.fillStyle = '#F6F1E6'; g.fillRect(ix, iy, imgW, imgH);
+    drawToken(g, fallbackTk, 0, iy + imgH / 2, imgW * 0.85, imgH * 0.85, p, t, imgs, 40);
+  }
+  if (label) {
+    const cleanLbl = String(label).replace(/[*=]/g, '').trim();
+    let fz = Math.min(34, Math.max(20, Math.round(chin * 0.50)));
+    g.font = `700 ${fz}px ${F_HAND}`;
+    const tw = g.measureText(cleanLbl).width;
+    if (tw > imgW - 8) fz = Math.max(18, Math.floor(fz * (imgW - 8) / tw));
+    g.font = `700 ${fz}px ${F_HAND}`;
+    g.fillStyle = INK; g.textAlign = 'center'; g.textBaseline = 'middle';
+    g.fillText(cleanLbl, 0, ch / 2 - chin / 2 + 2, imgW);
+  }
+  g.restore();
+}
+
+// phân tích số chạy bộ đếm (VD: "100 tỷ", "+250%", "10.000 năm", "3.5x")
+function parseCounterVal(raw) {
+  const s = String(raw || '').replace(/[*=]/g, '').trim();
+  const m = s.match(/^([^\d\-+]*)([+\-]?\d[\d.,]*)(.*)$/);
+  if (!m) return { prefix: '', num: 0, decimals: 0, useSep: false, suffix: s, hasNum: false };
+  const prefix = m[1].trim();
+  let numStr = m[2], suffix = m[3].trim();
+  let useSep = false, decimals = 0;
+  if (/^\d{1,3}(?:\.\d{3})+$/.test(numStr)) { useSep = true; numStr = numStr.replace(/\./g, ''); }
+  else if (/^\d{1,3}(?:,\d{3})+$/.test(numStr)) { useSep = true; numStr = numStr.replace(/,/g, ''); }
+  else {
+    numStr = numStr.replace(',', '.');
+    const dm = numStr.match(/\.(\d+)/);
+    if (dm) decimals = dm[1].length;
+    if (Math.abs(parseFloat(numStr)) >= 1000 && !decimals) useSep = true;
+  }
+  const num = parseFloat(numStr);
+  return { prefix, num: Number.isFinite(num) ? num : 0, decimals, useSep, suffix, hasNum: Number.isFinite(num) };
+}
+
+function formatCounterVal(pv, frac) {
+  if (!pv || !pv.hasNum) return (pv && pv.suffix) || '';
+  const cur = pv.num * cl(frac);
+  let body;
+  if (pv.decimals > 0) body = cur.toFixed(pv.decimals);
+  else {
+    const iv = Math.round(cur);
+    body = pv.useSep ? iv.toString().replace(/\B(?=(\d{3})+(?!\d))/g, '.') : String(iv);
+  }
+  const sp = pv.suffix && !/^[%x×°+]/.test(pv.suffix) ? ' ' : '';
+  return `${pv.prefix}${body}${sp}${pv.suffix}`;
 }
 
 // nét gạch xoẹt bút đỏ 2 đường dứt khoát (cảnh gạch sửa định kiến)
@@ -1507,10 +1648,22 @@ function drawToken(g, tk, cx, cy, boxW, boxH, prog, t, imgs, fontSz = 64, textOp
   g.restore();
 }
 
-// ---------------- đọc kịch bản (Đa hình thái sáng tạo 100% tông sáng ấm, KHÔNG nền đen) ----------------
+// ---------------- đọc kịch bản (15 hình thái sáng tạo VOX 100% tông sáng ấm, KHÔNG lặp khung) ----------------
 const LAYOUT_MAP = {
-  // 9 hình thái sáng tạo chủ lực (không lặp template)
+  // 4 chế độ dàn khung cho cảnh tranh (xoay vòng tự động hoặc chỉ định trực tiếp)
   'tranh': 'tranh', 'toan canh': 'tranh', 'tranh toan canh': 'tranh', 'tranh mau nuoc': 'tranh', 'tranh ve': 'tranh', 'minh hoa': 'tranh', 'boi canh': 'tranh',
+  'tranh cat dan': 'tranh', 'tranh washi': 'tranh',
+  'tranh chia doi': 'tranh', 'chia doi': 'tranh',
+  'tranh can canh': 'tranh', 'can canh': 'tranh', 'soi chi tiet': 'tranh',
+  'tranh chong anh': 'tranh', 'tranh xep chong': 'tranh', 'tranh polaroid': 'tranh', 'chong anh': 'tranh', 'xep chong': 'tranh', 'polaroid': 'tranh',
+  // 6 hình thái VOX biên tập mới (chương, báo chí, bảng ghim chỉ đỏ, trích dẫn, dòng thời gian, bộ đếm)
+  'chuong': 'chuong', 'mo chuong': 'chuong', 'chapter': 'chuong', 'phan': 'chuong',
+  'bao chi': 'bao_chi', 'bai bao': 'bao_chi', 'tai lieu': 'bao_chi', 'nghien cuu': 'bao_chi', 'news': 'bao_chi', 'bao': 'bao_chi',
+  'bang ghim': 'bang_ghim', 'ghim anh': 'bang_ghim', 'chi do': 'bang_ghim', 'dieu tra': 'bang_ghim', 'pinboard': 'bang_ghim',
+  'trich dan': 'trich_dan', 'cau noi': 'trich_dan', 'quote': 'trich_dan',
+  'dong thoi gian': 'dong_thoi_gian', 'moc thoi gian': 'dong_thoi_gian', 'lich su': 'dong_thoi_gian', 'timeline': 'dong_thoi_gian',
+  'bo dem': 'bo_dem', 'dem so': 'bo_dem', 'thong ke': 'bo_dem', 'so lieu': 'bo_dem', 'counter': 'bo_dem',
+  // 8 hình thái sáng tạo nền tảng
   'long chu': 'long_chu', 'chu long': 'long_chu', 'chu long hinh': 'long_chu', 'inline': 'long_chu',
   'gach sua': 'gach_sua', 'gach bo sua': 'gach_sua', 'gach bo dinh kien': 'gach_sua', 'gach xoa': 'gach_sua', 'sua tay': 'gach_sua', 'phan bien': 'gach_sua', 'dao cuc': 'gach_sua', 'twist': 'gach_sua',
   'duong cong': 'duong_cong', 'do thi': 'duong_cong', 'bieu do': 'duong_cong',
@@ -1520,8 +1673,8 @@ const LAYOUT_MAP = {
   'truyen tranh': 'truyen_tranh', 'cat dan': 'truyen_tranh', 'ghi chu': 'truyen_tranh', 'giay note': 'truyen_tranh', 'washi': 'truyen_tranh', 'storyboard': 'truyen_tranh', 'note': 'truyen_tranh',
   'ty le': 'ty_le', 'ti le': 'ty_le', 'vong tron': 'ty_le', 'vong tron ti le': 'ty_le', 'vong tron ty le': 'ty_le', 'phan tram': 'ty_le', 'ti le phan tram': 'ty_le', 'ty le phan tram': 'ty_le', 'thanh do': 'ty_le',
   // các bố cục cổ điển (vẫn tương thích 100% kịch bản cũ)
-  'tieu de': 'tieu_de', 'chu': 'tieu_de', 'mo dau': 'tieu_de', 'muc': 'tieu_de', 'phan': 'tieu_de', 'thoi quen': 'tieu_de', 'chuong': 'tieu_de',
-  'don': 'don', 'canh don': 'don', 'canh': 'don', 'trai phai': 'don', 'hai ben': 'don', 'trich dan': 'don', 'con so': 'don',
+  'tieu de': 'tieu_de', 'chu': 'tieu_de', 'mo dau': 'tieu_de', 'muc': 'tieu_de', 'thoi quen': 'tieu_de',
+  'don': 'don', 'canh don': 'don', 'canh': 'don', 'trai phai': 'don', 'hai ben': 'don', 'con so': 'don',
   'so sanh': 'so_sanh', 'doi chieu': 'so_sanh', 'sai dung': 'so_sanh',
   'quy trinh': 'quy_trinh', 'chuoi': 'quy_trinh', 'mui ten': 'quy_trinh',
   'toa tron': 'toa_tron', 'xung quanh': 'toa_tron',
@@ -1532,6 +1685,13 @@ const LAYOUT_MAP = {
   'tang truong': 'tang_truong',
   'gach bo': 'gach_bo',
 };
+const TRANH_MODE_MAP = {
+  'tranh cat dan': 'washi', 'tranh washi': 'washi',
+  'tranh chia doi': 'chia_doi', 'chia doi': 'chia_doi',
+  'tranh can canh': 'can_canh', 'can canh': 'can_canh', 'soi chi tiet': 'can_canh',
+  'tranh chong anh': 'polaroid', 'tranh xep chong': 'polaroid', 'tranh polaroid': 'polaroid', 'chong anh': 'polaroid', 'xep chong': 'polaroid', 'polaroid': 'polaroid',
+};
+const TRANH_ROTATE = ['washi', 'chia_doi', 'can_canh', 'polaroid'];
 
 const POST_HEADER_MAP = {
   'bai facebook': 'fb', 'bai fb': 'fb',
@@ -1567,10 +1727,20 @@ function parse(text) {
   };
   let cur = null;
   let postKey = null;
+  let tranhCount = 0;
+  let chuongCount = 0;
   const pushCur = () => {
     if (!cur) return;
     if (!cur.loi && !cur.hienRaw) { cur = null; return; }
-    cur.items = parseHien(cur.kieu, cur.hienRaw, kb.anh, kb.anhRieng, kb.anhTranh, kb.bao, kb.canh.length + 1);
+    const extraMeta = {};
+    if (cur.kieu === 'tranh') {
+      extraMeta.tranhIdx = tranhCount++;
+      extraMeta.tranhMode = cur.tranhMode || '';
+    }
+    if (cur.kieu === 'chuong') {
+      extraMeta.chuongIdx = ++chuongCount;
+    }
+    cur.items = parseHien(cur.kieu, cur.hienRaw, kb.anh, kb.anhRieng, kb.anhTranh, kb.bao, kb.canh.length + 1, extraMeta);
     kb.canh.push(cur);
     cur = null;
   };
@@ -1586,7 +1756,7 @@ function parse(text) {
       postKey = null;
       pushCur();
       const kRaw = khongDau(mh[1] || 'don').replace(/[^a-z\s]/g, ' ').replace(/\s+/g, ' ').trim();
-      cur = { kieu: LAYOUT_MAP[kRaw] || 'don', loi: '', hienRaw: '' };
+      cur = { kieu: LAYOUT_MAP[kRaw] || 'don', tranhMode: TRANH_MODE_MAP[kRaw] || '', loi: '', hienRaw: '' };
       continue;
     }
     // kiểm tra tiêu đề phần bài đăng (BÀI FACEBOOK / BÀI TIKTOK / BÀI YOUTUBE / BÌNH LUẬN GHIM / CHỮ BÌA)
@@ -1689,7 +1859,7 @@ function parseSideSpec(raw, reg, warnArr, sceneIdx) {
   return { tag, visual: tk.loai === 'chu' ? null : tk, text: tk.loai === 'chu' ? tk.text : '' };
 }
 
-function parseHien(kieu, raw, anhMap, anhRiengMap, anhTranhMap, warnArr, sceneIdx) {
+function parseHien(kieu, raw, anhMap, anhRiengMap, anhTranhMap, warnArr, sceneIdx, meta = {}) {
   let s = String(raw || '').trim();
   let extraFx = '';
   if (/\+\s*dau_x\b/i.test(s)) { extraFx = 'dau_x'; s = s.replace(/\+\s*dau_x\b/i, '').trim(); }
@@ -1711,14 +1881,146 @@ function parseHien(kieu, raw, anhMap, anhRiengMap, anhTranhMap, warnArr, sceneId
     }
   };
 
-  // 1) TRANH TOÀN CẢNH HÒA NỀN GIẤY (Full-Bleed Watercolor Scene + Kinetic Text)
+  // 1) TRANH / ẢNH TƯ LIỆU 4 CHẾ ĐỘ DÀN KHUNG: washi | chia_doi | can_canh | polaroid (xếp chồng 1–3 ảnh)
   if (kieu === 'tranh') {
     const parts = s.split(/\s*\|\s*/).filter(Boolean);
-    const first = parts[0] ? reg(parseToken(parts[0], warnArr, sceneIdx), true) : null;
-    if (first && first.loai === 'anh') {
-      return { art: first, caption: parts.slice(1).join(' | ').trim(), fx: extraFx };
+    const artRaw = parts[0] || '';
+    const artChunks = artRaw.split(/\s*\+\s*/).filter(Boolean).slice(0, 3);
+    const arts = [];
+    for (const ch of artChunks) {
+      const sp = parseSideSpec(ch, tk => reg(tk, true), warnArr, sceneIdx);
+      if (sp.visual && sp.visual.loai === 'anh') {
+        arts.push({ tk: sp.visual, label: sp.text || '' });
+      }
     }
-    return { art: null, caption: s, fx: extraFx };
+    if (!arts.length) {
+      const first = parts[0] ? reg(parseToken(parts[0], warnArr, sceneIdx), true) : null;
+      if (first && first.loai === 'anh') arts.push({ tk: first, label: '' });
+    }
+    const caption = arts.length ? (parts[1] || '').trim() : s;
+    const callout = arts.length ? (parts[2] || '').trim() : '';
+    let mode = meta.tranhMode || '';
+    if (!mode) {
+      if (arts.length >= 2) mode = 'polaroid';
+      else if (callout) mode = 'can_canh';
+      else mode = TRANH_ROTATE[(meta.tranhIdx || 0) % TRANH_ROTATE.length];
+    }
+    return { art: arts[0] ? arts[0].tk : null, arts, caption, callout, mode, fx: extraFx };
+  }
+
+  // 10) CHƯƠNG (Mở chương toàn màn hình: 01 | BẤT TỬ SINH HỌC | Phụ đề ngắn [| @anh])
+  if (kieu === 'chuong') {
+    const parts = s.split(/\s*\|\s*/).filter(Boolean);
+    let num = String(meta.chuongIdx || 1).padStart(2, '0');
+    let title = '', sub = '', visual = null;
+    if (parts.length && /^((?:chương|chuong|phần|phan|part|chapter|#)?\s*\d{1,2})$/i.test(parts[0].trim())) {
+      const dm = parts[0].match(/\d{1,2}/);
+      num = dm ? dm[0].padStart(2, '0') : num;
+      title = parts[1] || '';
+      sub = parts[2] || '';
+      if (parts[3]) {
+        const cand = parseToken(parts[3], warnArr, sceneIdx);
+        if (cand.loai === 'anh') visual = reg(cand);
+      }
+    } else {
+      title = parts[0] || '';
+      sub = parts[1] || '';
+      if (parts[2]) {
+        const cand = parseToken(parts[2], warnArr, sceneIdx);
+        if (cand.loai === 'anh') visual = reg(cand);
+        else if (!sub) sub = parts[2];
+      }
+    }
+    return { num, title, sub, visual, fx: extraFx };
+  }
+
+  // 11) BÁO CHÍ (Trích bài báo/nghiên cứu quét bút dạ vàng: NGUỒN · 2025 | Tiêu đề | Trích đoạn ==highlight== [| @anh])
+  if (kieu === 'bao_chi') {
+    const parts = s.split(/\s*\|\s*/).filter(Boolean);
+    let source = 'TƯ LIỆU BIÊN TẬP', headline = '', excerpt = '', visual = null;
+    if (parts.length >= 3) {
+      source = parts[0];
+      headline = parts[1];
+      excerpt = parts[2];
+      if (parts[3]) {
+        const cand = parseToken(parts[3], warnArr, sceneIdx);
+        if (cand.loai === 'anh') visual = reg(cand, isFullSceneId(cand.id));
+      }
+    } else if (parts.length === 2) {
+      headline = parts[0];
+      excerpt = parts[1];
+    } else {
+      headline = parts[0] || '';
+      excerpt = parts[0] || '';
+    }
+    return { source, headline, excerpt, visual, fx: extraFx };
+  }
+
+  // 12) BẢNG GHIM (2–4 ảnh/thẻ dán bảng nối sợi chỉ đỏ động: @anh1 : Nhãn 1 | @anh2 : Nhãn 2 | @anh3 : Nhãn 3)
+  if (kieu === 'bang_ghim') {
+    const cards = s.split(/\s*\|\s*/).filter(Boolean).slice(0, 4).map(x => parseSideSpec(x, tk => reg(tk, isFullSceneId(tk.id)), warnArr, sceneIdx));
+    return { cards, fx: extraFx };
+  }
+
+  // 13) TRÍCH DẪN (Chân dung + câu nói lớn của nhân vật: @chan_dung | Câu nói *nhấn* | Tên nhân vật)
+  if (kieu === 'trich_dan') {
+    const parts = s.split(/\s*\|\s*/).filter(Boolean);
+    let portrait = null, quote = '', author = '';
+    const firstTk = parts[0] ? parseToken(parts[0], warnArr, sceneIdx) : null;
+    if (firstTk && firstTk.loai === 'anh') {
+      portrait = reg(firstTk, isFullSceneId(firstTk.id));
+      quote = parts[1] || '';
+      author = parts[2] || '';
+    } else {
+      quote = parts[0] || '';
+      author = parts[1] || '';
+    }
+    quote = quote.replace(/^[“"']+|[”"']+$/g, '').trim();
+    return { portrait, quote, author, fx: extraFx };
+  }
+
+  // 14) DÒNG THỜI GIAN (2–5 mốc: 1920 : Sự kiện 1 | 1970 : Sự kiện 2 | 2050 @ten_lua : Sự kiện 3)
+  if (kieu === 'dong_thoi_gian') {
+    const chunks = s.split(/\s*(?:\||->|→)\s*/).filter(Boolean).slice(0, 5);
+    const stops = chunks.map((ch, idx) => {
+      const m = ch.match(/^([^:]{1,22}?)\s*:\s*(.+)$/);
+      let date = `0${idx + 1}`, body = ch.trim(), visual = null;
+      if (m) {
+        const left = m[1].trim();
+        body = m[2].trim();
+        const vm = left.match(/^(.+?)\s+(@?[a-z0-9_]+)$/i);
+        if (vm) {
+          const cand = parseToken(vm[2], warnArr, sceneIdx);
+          if (cand.loai === 'anh') { date = vm[1].trim(); visual = reg(cand); }
+          else date = left;
+        } else {
+          date = left;
+        }
+      }
+      return { date, visual, text: body };
+    });
+    return { stops, fx: extraFx };
+  }
+
+  // 15) BỘ ĐẾM (Số chạy lớn HOẶC thanh so sánh: "100 tỷ | Tiêu đề | Chú thích" hoặc "A : 10000 năm ; B : 200 giây | Tiêu đề")
+  if (kieu === 'bo_dem') {
+    const parts = s.split(/\s*\|\s*/).filter(Boolean);
+    if (parts[0] && parts[0].includes(';')) {
+      const bars = parts[0].split(/\s*;\s*/).filter(Boolean).slice(0, 4).map(row => {
+        const m = row.match(/^([^:]+?)\s*:\s*(.+)$/);
+        const label = m ? m[1].trim() : row.trim();
+        const rawVal = m ? m[2].trim() : '50';
+        return { label, rawVal, pv: parseCounterVal(rawVal) };
+      });
+      return { kind: 'bars', bars, caption: parts.slice(1).join(' · ').trim(), fx: extraFx };
+    }
+    const rawVal = parts[0] || '100%';
+    let visual = null, sub = parts[2] || '';
+    if (parts[2]) {
+      const cand = parseToken(parts[2], warnArr, sceneIdx);
+      if (cand.loai === 'anh') { visual = reg(cand); sub = parts[3] || ''; }
+    }
+    return { kind: 'hero', rawVal, pv: parseCounterVal(rawVal), headline: parts[1] || '', sub, visual, fx: extraFx };
   }
   // 2) CHỮ KHỔNG LỒ LỒNG HÌNH TRỰC TIẾP (VD: ĐỪNG [dong_ho] *CHỜ ĐỢI* | HÃY [la_ban] ==BẮT ĐẦU==)
   if (kieu === 'long_chu') {
@@ -1880,8 +2182,51 @@ function build(kb, durs = null, nhips = null) {
 
     let beats = null;
     if (c.kieu === 'tranh') {
-      am.push({ t: round3(t0 + 0.10), ten: 'pop', to: 0.65 });
+      if (its.mode === 'polaroid' && (its.arts || []).length >= 2) {
+        beats = computeBeats(nhip, its.arts.length, span, 0.06, 0.68);
+        beats.forEach(bt => am.push({ t: round3(t0 + bt), ten: 'pop', to: 0.80 }));
+      } else {
+        am.push({ t: round3(t0 + 0.10), ten: 'pop', to: 0.68 });
+      }
+      if (its.mode === 'can_canh') {
+        am.push({ t: round3(t0 + span * 0.34), ten: 'draw', to: 0.82 });
+        am.push({ t: round3(t0 + span * 0.50), ten: 'pop', to: 0.72 });
+      }
+      if (hasHl) am.push({ t: round3(t0 + Math.min(0.95, span * 0.48)), ten: 'marker', to: 0.72 });
+    } else if (c.kieu === 'chuong') {
+      am.push({ t: round3(t0 + 0.05), ten: 'impact', to: 0.82 });
+      am.push({ t: round3(t0 + 0.24), ten: 'draw', to: 0.72 });
       if (hasHl) am.push({ t: round3(t0 + Math.min(0.9, span * 0.45)), ten: 'marker', to: 0.72 });
+    } else if (c.kieu === 'bao_chi') {
+      am.push({ t: round3(t0 + 0.08), ten: 'pop', to: 0.76 });
+      addTypeSfx(t0 + 0.22, Math.min(0.55, span * 0.22), its.headline);
+      am.push({ t: round3(t0 + span * 0.42), ten: 'marker', to: 0.86 });
+    } else if (c.kieu === 'bang_ghim') {
+      const cards = its.cards || [];
+      beats = computeBeats(nhip, Math.max(1, cards.length), span, 0.08, 0.74);
+      cards.forEach((_, k) => {
+        const at = t0 + beats[k];
+        am.push({ t: round3(at), ten: 'pop', to: 0.82 });
+        if (k > 0) am.push({ t: round3(at + 0.14), ten: 'draw', to: 0.68 });
+      });
+    } else if (c.kieu === 'trich_dan') {
+      am.push({ t: round3(t0 + 0.08), ten: 'pop', to: 0.74 });
+      am.push({ t: round3(t0 + span * 0.56), ten: 'draw', to: 0.64 });
+      if (hasHl) am.push({ t: round3(t0 + span * 0.42), ten: 'marker', to: 0.74 });
+    } else if (c.kieu === 'dong_thoi_gian') {
+      const stops = its.stops || [];
+      am.push({ t: round3(t0 + 0.06), ten: 'draw', to: 0.70 });
+      beats = computeBeats(nhip, Math.max(1, stops.length), span, 0.14, 0.76);
+      stops.forEach((st, k) => {
+        const at = t0 + beats[k];
+        am.push({ t: round3(at), ten: 'pop', to: 0.82 });
+        if (st && st.text && /==[^=]+==/.test(st.text)) am.push({ t: round3(at + 0.20), ten: 'marker', to: 0.70 });
+      });
+    } else if (c.kieu === 'bo_dem') {
+      am.push({ t: round3(t0 + 0.06), ten: 'impact', to: 0.82 });
+      for (let k = 0; k < 6; k++) am.push({ t: round3(t0 + 0.16 + k * 0.11), ten: 'type', to: 0.42 });
+      am.push({ t: round3(t0 + 0.86), ten: 'pop', to: 0.78 });
+      if (hasHl) am.push({ t: round3(t0 + span * 0.54), ten: 'marker', to: 0.74 });
     } else if (c.kieu === 'long_chu') {
       const lines = its.lines || [];
       beats = computeBeats(nhip, Math.max(1, lines.length), span, 0.08, 0.68);
@@ -2025,9 +2370,40 @@ function getSceneCam(c, lt, W, H) {
   const si = c.idx || 0;
   let camScale = 1.0, camDx = 0, camDy = 0;
   if (c.kieu === 'tranh') {
-    camScale = 1.00 + 0.03 * sceneU;
-    camDx = (si % 2 === 0 ? 1 : -1) * (10 * sceneU - 5);
-    camDy = -4 * sceneU + 2;
+    const mode = (c.items && c.items.mode) || 'washi';
+    if (mode === 'can_canh') {
+      camScale = 1.00 + 0.045 * sceneU;
+      camDx = (si % 2 === 0 ? -1 : 1) * (14 * sceneU);
+      camDy = -6 * sceneU;
+    } else if (mode === 'polaroid') {
+      camScale = 1.02 - 0.02 * sceneU;
+      camDx = 12 - 24 * sceneU;
+      camDy = 6 - 12 * sceneU;
+    } else {
+      camScale = 1.00 + 0.03 * sceneU;
+      camDx = (si % 2 === 0 ? 1 : -1) * (10 * sceneU - 5);
+      camDy = -4 * sceneU + 2;
+    }
+  } else if (c.kieu === 'chuong') {
+    camScale = 1.00 + 0.045 * sceneU;
+    camDy = 8 - 16 * sceneU;
+  } else if (c.kieu === 'bao_chi') {
+    camScale = 1.00 + 0.072 * ez(sceneU);
+    camDy = 10 - 18 * ez(sceneU);
+  } else if (c.kieu === 'bang_ghim') {
+    camScale = 1.045 - 0.045 * ez(sceneU);
+    camDx = doc ? 0 : (28 - 56 * ez(sceneU));
+    camDy = doc ? (28 - 56 * ez(sceneU)) : 0;
+  } else if (c.kieu === 'trich_dan') {
+    camScale = 1.00 + 0.038 * sceneU;
+    camDx = (si % 2 === 0 ? 1 : -1) * (8 * sceneU - 4);
+  } else if (c.kieu === 'dong_thoi_gian') {
+    camScale = 1.03 - 0.02 * sceneU;
+    camDx = doc ? 0 : (46 - 92 * ez(sceneU));
+    camDy = doc ? (46 - 92 * ez(sceneU)) : 0;
+  } else if (c.kieu === 'bo_dem') {
+    camScale = 1.00 + 0.048 * ezOutExpo(cl(sceneU * 1.4));
+    camDy = -6 * sceneU;
   } else if (c.kieu === 'hanh_trinh') {
     // máy quay bám dọc hành trình chữ S từ đầu chặng tới cuối chặng!
     camScale = 1.05 - 0.04 * ez(sceneU);
@@ -2113,15 +2489,265 @@ function renderScene(g, c, t, W, H, imgs, opts = {}) {
   g.translate(-W * 0.5, -H * 0.5);
 
   try {
-    // ===== A) TRANH / ẢNH TOÀN CẢNH (VOX Paper Collage / Documentary Photo / Màu nước hòa giấy) =====
+    // ===== A) TRANH / ẢNH TƯ LIỆU — 4 BIẾN THỂ DÀN KHUNG VOX (washi | chia_doi | can_canh | polaroid) =====
     if (c.kieu === 'tranh') {
-      const artTk = its.art;
+      const arts = its.arts && its.arts.length ? its.arts : (its.art ? [{ tk: its.art, label: '' }] : []);
+      const artTk = arts[0] ? arts[0].tk : null;
       const im = artTk && imgs && imgs[artTk.id];
       const hasCap = !!(its.caption && its.caption.trim());
+      const mode = its.mode || 'washi';
       const pArt = cl((lt - 0.03) / 0.58);
       const pCap = cl((lt - 0.24) / cl(span * 0.44, 0.55, 1.4));
       const capRight = !doc && (si % 2 === 1);
       const dir = si % 2 === 0 ? 1 : -1;
+
+      const drawEditorialCapBox = (bx, by, bw, bh, align = 'left', rot = 0) => {
+        const uCap = ezOutExpo(cl(pCap * 1.4));
+        g.save();
+        g.globalAlpha *= cl(uCap * 1.8);
+        g.translate(bx + bw / 2, by + bh / 2 + (1 - uCap) * 20);
+        if (_style === 'vox' && rot) g.rotate(rot);
+        g.save();
+        g.shadowColor = 'rgba(36, 48, 60, 0.20)'; g.shadowBlur = 22; g.shadowOffsetY = 10;
+        g.fillStyle = _style === 'vox' ? '#FFFDF8' : 'rgba(255, 253, 248, 0.95)';
+        if (_style === 'vox') { traceTornRect(g, -bw / 2, -bh / 2, bw, bh, 900 + si * 29, 2.2, 24); g.fill(); }
+        else { g.beginPath(); g.roundRect(-bw / 2, -bh / 2, bw, bh, 12); g.fill(); }
+        g.restore();
+        g.fillStyle = si % 2 === 0 ? RED : GOLD;
+        g.fillRect(-bw / 2 + 6, -bh / 2 + 12, 8, bh - 24);
+        drawRichText(g, its.caption, -bw / 2 + 36, 2, doc ? 44 : 52, bw - 56, pCap, align, 850, bh - 20, { kineticScale: true, heroRatio: 1.28, wordPhysics: true });
+        g.restore();
+      };
+
+      // --- BIẾN THỂ 2: CHIA ĐÔI MÀN HÌNH 55/45 (Editorial Split-Screen) ---
+      if (mode === 'chia_doi' && im && (im.naturalWidth || im.width)) {
+        const iw = im.naturalWidth || im.width, ih = im.naturalHeight || im.height;
+        const uIn = ezOutExpo(pArt);
+        const photoLeft = !doc && (si % 2 === 0);
+        if (!doc) {
+          const splitX = photoLeft ? W * 0.54 : W * 0.46;
+          const px = photoLeft ? 34 : splitX + 18;
+          const pw = photoLeft ? splitX - 52 : W - splitX - 52;
+          const py = 44, ph = H - 88;
+          g.save();
+          g.globalAlpha *= cl(uIn * 1.8);
+          g.translate(px + pw / 2 + (photoLeft ? -1 : 1) * (1 - uIn) * 32, py + ph / 2);
+          g.save();
+          g.shadowColor = 'rgba(30, 38, 48, 0.22)'; g.shadowBlur = 28; g.shadowOffsetX = photoLeft ? 8 : -8; g.shadowOffsetY = 12;
+          g.fillStyle = '#FCF9F2';
+          traceTornRect(g, -pw / 2, -ph / 2, pw, ph, 610 + si * 23, 3.2, 24); g.fill();
+          g.restore();
+          const m = 12;
+          g.save();
+          g.beginPath(); g.rect(-pw / 2 + m, -ph / 2 + m, pw - m * 2, ph - m * 2); g.clip();
+          const z = 1.04 + 0.08 * sceneU;
+          const k = Math.max((pw - m * 2) / iw, (ph - m * 2) / ih) * z;
+          const dw = iw * k, dh = ih * k;
+          const panX = dir * (sceneU - 0.5) * Math.min(34, (dw - pw) * 0.45);
+          g.drawImage(im, -dw / 2 + panX, -dh / 2, dw, dh);
+          g.restore();
+          drawWashiTape(g, photoLeft ? pw / 2 - 14 : -pw / 2 + 14, -ph / 2 + 34, 118, 30, photoLeft ? 0.42 : -0.42, si % 2 === 0 ? 'rgba(232,179,57,0.72)' : 'rgba(46,155,136,0.58)');
+          g.restore();
+
+          // cột chữ 45% bên còn lại
+          const tx = photoLeft ? splitX + 46 : 62;
+          const tw = photoLeft ? W - splitX - 102 : splitX - 114;
+          drawWashBlob(g, tx + tw * 0.5, H * 0.50, tw * 0.52, H * 0.28, si % 2 === 0 ? 'rgba(230,84,79,0.08)' : 'rgba(46,155,136,0.08)');
+          const railX = photoLeft ? splitX + 22 : splitX - 24;
+          drawHandLine(g, railX, H * 0.24, railX, H * 0.76, cl((lt - 0.14) / 0.42), si % 2 === 0 ? RED : TEAL, 6);
+          if (hasCap && pCap > 0) {
+            const mTxt = drawRichText(g, its.caption, tx, H * 0.50, 62, tw, pCap, 'left', 900, H * 0.56, { kineticScale: true, heroRatio: 1.38, wordPhysics: true });
+            if (mTxt.width > 40) {
+              drawUnderline(g, tx + Math.min(mTxt.width * 0.35, tw * 0.35), H * 0.50 + mTxt.height / 2 + 24, Math.min(mTxt.width * 0.58, tw * 0.55), cl((pCap - 0.55) / 0.45), si % 2 === 0 ? GOLD : RED);
+            }
+          }
+        } else {
+          // 9:16 chia đôi trên/dưới
+          const px = 44, py = 54, pw = W - 88, ph = H * 0.48;
+          g.save();
+          g.globalAlpha *= cl(uIn * 1.8);
+          g.translate(px + pw / 2, py + ph / 2 + (1 - uIn) * 26);
+          g.save();
+          g.shadowColor = 'rgba(30, 38, 48, 0.22)'; g.shadowBlur = 24; g.shadowOffsetY = 12;
+          g.fillStyle = '#FCF9F2';
+          traceTornRect(g, -pw / 2, -ph / 2, pw, ph, 610 + si * 23, 3.2, 24); g.fill();
+          g.restore();
+          const m = 12;
+          g.save(); g.beginPath(); g.rect(-pw / 2 + m, -ph / 2 + m, pw - m * 2, ph - m * 2); g.clip();
+          const k = Math.max((pw - m * 2) / iw, (ph - m * 2) / ih) * (1.04 + 0.08 * sceneU);
+          g.drawImage(im, -(iw * k) / 2, -(ih * k) / 2, iw * k, ih * k);
+          g.restore();
+          drawWashiTape(g, 0, ph / 2 - 4, 150, 32, -0.04, 'rgba(232,179,57,0.72)');
+          g.restore();
+          if (hasCap && pCap > 0) {
+            const mTxt = drawRichText(g, its.caption, W * 0.50, H * 0.74, 62, W * 0.84, pCap, 'center', 900, H * 0.30, { kineticScale: true, heroRatio: 1.34, wordPhysics: true });
+            if (mTxt.width > 40) drawUnderline(g, W * 0.50, H * 0.74 + mTxt.height / 2 + 24, Math.min(mTxt.width * 0.55, W * 0.42), cl((pCap - 0.55) / 0.45), RED);
+          }
+        }
+        return;
+      }
+
+      // --- BIẾN THỂ 3: ZOOM CẬN CẢNH + KHOANH ĐỎ CHỈ MŨI TÊN CHÚ THÍCH GIỮA CẢNH ---
+      if (mode === 'can_canh' && im && (im.naturalWidth || im.width)) {
+        const iw = im.naturalWidth || im.width, ih = im.naturalHeight || im.height;
+        const fxFrac = si % 2 === 0 ? 0.38 : 0.62;
+        const fyFrac = doc ? 0.44 : 0.45;
+        const fw = doc ? W * 0.88 : W * 0.82;
+        const fh = doc ? H * 0.49 : H * 0.74;
+        const cx = W * 0.50, cy = doc ? H * 0.36 : H * 0.47;
+        const m = 14;
+        const zoomP = ezInOutCubic(cl((sceneU - 0.08) / 0.82));
+        const z = 1.03 + 0.19 * zoomP;
+        const pCircle = cl((lt - span * 0.30) / 0.44);
+        const pArrow = cl((lt - span * 0.44) / 0.34);
+        const pTag = cl((lt - span * 0.52) / 0.38);
+
+        g.save();
+        g.globalAlpha *= cl(ezOutExpo(pArt) * 1.9);
+        g.translate(cx, cy);
+        // khung giấy cắt mép nhẹ
+        g.save();
+        g.shadowColor = 'rgba(30, 38, 48, 0.24)'; g.shadowBlur = 26; g.shadowOffsetY = 12;
+        g.fillStyle = '#FCF9F2';
+        traceTornRect(g, -fw / 2, -fh / 2, fw, fh, 520 + si * 31, 3.0, 24); g.fill();
+        g.restore();
+
+        const boxW = fw - m * 2, boxH = fh - m * 2;
+        const fxLocal = (fxFrac - 0.5) * boxW;
+        const fyLocal = (fyFrac - 0.5) * boxH;
+        g.save();
+        g.beginPath(); g.rect(-boxW / 2, -boxH / 2, boxW, boxH); g.clip();
+        const k = Math.max(boxW / iw, boxH / ih) * z;
+        const dw = iw * k, dh = ih * k;
+        const shiftX = -fxLocal * 0.28 * zoomP;
+        const shiftY = -fyLocal * 0.22 * zoomP;
+        g.drawImage(im, -dw / 2 + shiftX, -dh / 2 + shiftY, dw, dh);
+        // làm tối rất dịu xung quanh vòng spotlight khi khoanh đỏ bật lên
+        if (pCircle > 0) {
+          const rSpot = Math.min(boxW, boxH) * 0.28;
+          const vig = g.createRadialGradient(fxLocal, fyLocal, rSpot * 0.65, fxLocal, fyLocal, Math.max(boxW, boxH) * 0.80);
+          vig.addColorStop(0, 'rgba(18, 24, 32, 0)');
+          vig.addColorStop(1, `rgba(18, 24, 32, ${(0.34 * ezOutExpo(pCircle)).toFixed(3)})`);
+          g.fillStyle = vig; g.fillRect(-boxW / 2, -boxH / 2, boxW, boxH);
+        }
+        g.restore();
+        g.strokeStyle = 'rgba(36, 48, 60, 0.14)'; g.lineWidth = 1.4; g.strokeRect(-boxW / 2, -boxH / 2, boxW, boxH);
+
+        // vòng khoanh bút đỏ vẽ tay + mũi tên chỉ tới thẻ chú thích
+        const ringRx = doc ? W * 0.16 : W * 0.115;
+        const ringRy = doc ? H * 0.085 : H * 0.145;
+        if (pCircle > 0) drawHandCircle(g, fxLocal, fyLocal, ringRx, ringRy, pCircle, RED, 7.5);
+
+        const calloutTxt = its.callout || extractSceneKeyword(c);
+        const tagOnRight = fxFrac < 0.5;
+        const tagX = doc ? (tagOnRight ? boxW * 0.24 : -boxW * 0.24) : (tagOnRight ? boxW * 0.30 : -boxW * 0.30);
+        const tagY = doc ? boxH * 0.30 : -boxH * 0.26;
+        if (pArrow > 0) {
+          const ax1 = fxLocal + (tagOnRight ? ringRx * 0.92 : -ringRx * 0.92);
+          const ay1 = fyLocal + (doc ? ringRy * 0.45 : -ringRy * 0.35);
+          const ax2 = tagX + (tagOnRight ? -125 : 125);
+          const ay2 = tagY;
+          drawArrow(g, ax1, ay1, (ax1 + ax2) / 2, Math.min(ay1, ay2) - 48, ax2, ay2, pArrow, RED, 6.2);
+        }
+        if (pTag > 0 && calloutTxt) {
+          const popT = ezOutBack(pTag, 1.3);
+          const tw = Math.min(doc ? 360 : 410, Math.max(210, calloutTxt.replace(/[*=]/g, '').length * 19 + 70));
+          const th = 78;
+          g.save();
+          g.globalAlpha *= cl(pTag * 2.4);
+          g.translate(tagX, tagY);
+          g.rotate(tagOnRight ? 0.032 : -0.032);
+          g.scale(0.86 + 0.14 * popT, 0.86 + 0.14 * popT);
+          g.save();
+          g.shadowColor = 'rgba(20, 28, 36, 0.24)'; g.shadowBlur = 18; g.shadowOffsetY = 8;
+          g.fillStyle = '#FFF8DC';
+          traceTornRect(g, -tw / 2, -th / 2, tw, th, 730 + si * 19, 2.0, 18); g.fill();
+          g.restore();
+          drawWashiTape(g, 0, -th / 2 + 2, 76, 20, -0.05, 'rgba(230, 84, 79, 0.62)');
+          drawRichText(g, calloutTxt, 0, 4, doc ? 30 : 34, tw - 34, pTag, 'center', 850, th - 18, { baseColor: INK, accentColor: RED });
+          g.restore();
+        }
+        g.restore();
+
+        // caption chính đặt góc dưới đối diện vòng khoanh để không bao giờ đè nhau
+        if (hasCap && pCap > 0) {
+          if (!doc) {
+            const mPre = measureRichText(g, its.caption, 50, W * 0.46, H * 0.20, 850);
+            const bw = Math.min(W * 0.54, Math.max(360, mPre.width * 1.10 + 76));
+            const bh = Math.min(H * 0.23, Math.max(100, mPre.height * 1.18 + 38));
+            const bx = tagOnRight ? W * 0.92 - bw : W * 0.08;
+            drawEditorialCapBox(bx, H * 0.92 - bh, bw, bh, 'left', tagOnRight ? 0.01 : -0.01);
+          } else {
+            drawRichText(g, its.caption, W * 0.50, H * 0.77, 58, W * 0.84, pCap, 'center', 850, H * 0.22, { kineticScale: true, heroRatio: 1.32, wordPhysics: true });
+          }
+        }
+        return;
+      }
+
+      // --- BIẾN THỂ 4: XẾP CHỒNG 1–3 ẢNH POLAROID BẬT LẦN LƯỢT THEO NHỊP CÂU NÓI ---
+      if (mode === 'polaroid' && arts.length) {
+        if (arts.length >= 2) {
+          const n = arts.length;
+          const beats = c.beats || arts.map((_, k) => 0.06 + k * (span * 0.66 / n));
+          const tilts = [-0.082, 0.056, -0.044];
+          arts.forEach((a, k) => {
+            const pk = cl((lt - beats[k]) / 0.44);
+            if (pk <= 0) return;
+            const aim = imgs && imgs[a.tk.id];
+            if (!doc) {
+              const cw = n === 2 ? W * 0.38 : W * 0.31;
+              const ch = n === 2 ? H * 0.58 : H * 0.54;
+              const cx = n === 2 ? W * (0.31 + k * 0.38) : W * (0.23 + k * 0.27);
+              const cy = (hasCap ? H * 0.42 : H * 0.49) + (k % 2 === 0 ? -18 : 24);
+              drawPolaroidFrame(g, aim, cx, cy, cw, ch, tilts[k % tilts.length], a.label, pk, 200 + k * 37, a.tk, t, imgs);
+            } else {
+              const cw = W * 0.64, ch = H * (n === 2 ? 0.30 : 0.24);
+              const cx = W * (k % 2 === 0 ? 0.42 : 0.58);
+              const cy = H * (n === 2 ? (0.24 + k * 0.27) : (0.19 + k * 0.20));
+              drawPolaroidFrame(g, aim, cx, cy, cw, ch, tilts[k % tilts.length], a.label, pk, 200 + k * 37, a.tk, t, imgs);
+            }
+          });
+          if (hasCap && pCap > 0) {
+            if (!doc) {
+              const mPre = measureRichText(g, its.caption, 48, W * 0.68, H * 0.16, 850);
+              const bw = Math.min(W * 0.76, Math.max(440, mPre.width * 1.12 + 84));
+              const bh = Math.min(H * 0.19, Math.max(94, mPre.height * 1.16 + 34));
+              drawEditorialCapBox((W - bw) / 2, H * 0.93 - bh, bw, bh, 'left', -0.008);
+            } else {
+              drawRichText(g, its.caption, W * 0.50, H * 0.84, 54, W * 0.84, pCap, 'center', 850, H * 0.18, { kineticScale: true, heroRatio: 1.28, wordPhysics: true });
+            }
+          }
+          return;
+        }
+        // 1 ảnh trong chế độ Polaroid xoay vòng: ảnh Polaroid nghiêng lớn + chú thích biên tập & mũi tên chỉ bên cạnh
+        const a0 = arts[0];
+        const aim0 = imgs && imgs[a0.tk.id];
+        const polLeft = !doc && (si % 2 === 0);
+        if (!doc) {
+          const pcx = polLeft ? W * 0.31 : W * 0.69;
+          const pcy = H * 0.50;
+          const polLabel = a0.label || extractSceneKeyword(c);
+          drawWashBlob(g, pcx, pcy, W * 0.28, H * 0.38, 'rgba(232,179,57,0.12)');
+          drawPolaroidFrame(g, aim0, pcx, pcy, W * 0.44, H * 0.70, polLeft ? -0.048 : 0.048, polLabel, pArt, 310 + si * 29, a0.tk, t, imgs);
+          if (hasCap && pCap > 0) {
+            const tx = polLeft ? W * 0.57 : W * 0.07;
+            const tw = W * 0.36;
+            const mTxt = drawRichText(g, its.caption, tx, H * 0.47, 58, tw, pCap, 'left', 900, H * 0.54, { kineticScale: true, heroRatio: 1.34, wordPhysics: true });
+            if (mTxt.width > 30) {
+              drawUnderline(g, tx + Math.min(mTxt.width * 0.36, tw * 0.36), H * 0.47 + mTxt.height / 2 + 22, Math.min(mTxt.width * 0.55, tw * 0.52), cl((pCap - 0.55) / 0.45), RED);
+            }
+            drawArrow(g, polLeft ? tx + 20 : tx + tw - 20, H * 0.47 + mTxt.height / 2 + 54, W * 0.50, H * 0.74, polLeft ? pcx + W * 0.16 : pcx - W * 0.16, pcy + H * 0.16, cl((lt - span * 0.38) / 0.38), TEAL, 5.2);
+          }
+        } else {
+          drawPolaroidFrame(g, aim0, W * 0.50, H * 0.36, W * 0.78, H * 0.44, -0.038, a0.label || extractSceneKeyword(c), pArt, 310 + si * 29, a0.tk, t, imgs);
+          if (hasCap && pCap > 0) {
+            drawRichText(g, its.caption, W * 0.50, H * 0.76, 58, W * 0.84, pCap, 'center', 850, H * 0.24, { kineticScale: true, heroRatio: 1.32, wordPhysics: true });
+          }
+        }
+        return;
+      }
+
+      // --- BIẾN THỂ 1 (MẶC ĐỊNH): CẮT DÁN GIẤY XÉ WASHI VOX / DOCUMENTARY / MÀU NƯỚC ---
       if (im && (im.naturalWidth || im.width)) {
         if (!doc) {
           if (_style === 'vox') {
@@ -2146,7 +2772,6 @@ function renderScene(g, c, t, W, H, imgs, opts = {}) {
       if (hasCap && pCap > 0) {
         if (!doc) {
           if (_style === 'vox' || _style === 'chan_that') {
-            // Dải nhãn biên tập VOX / Documentary nổi trên góc ảnh (đảm bảo chữ rõ 100% trên mọi ảnh chụp thật)
             const maxW = W * 0.48;
             const mPre = measureRichText(g, its.caption, 54, maxW, H * 0.24, 850);
             const padX = 32, padY = 22;
@@ -2154,26 +2779,7 @@ function renderScene(g, c, t, W, H, imgs, opts = {}) {
             const bh = Math.min(H * 0.28, Math.max(106, mPre.height * 1.16 + padY * 2));
             const bx = capRight ? W * 0.92 - bw : W * 0.08;
             const by = H * 0.89 - bh;
-            const uCap = ezOutExpo(cl(pCap * 1.4));
-            g.save();
-            g.globalAlpha *= cl(uCap * 1.8);
-            g.translate(bx + bw / 2, by + bh / 2 + (1 - uCap) * 20);
-            if (_style === 'vox') g.rotate(capRight ? 0.012 : -0.012);
-            g.save();
-            g.shadowColor = 'rgba(36, 48, 60, 0.20)'; g.shadowBlur = 22; g.shadowOffsetY = 10;
-            g.fillStyle = _style === 'vox' ? '#FFFDF8' : 'rgba(255, 253, 248, 0.95)';
-            if (_style === 'vox') {
-              traceTornRect(g, -bw / 2, -bh / 2, bw, bh, 900 + si * 29, 2.2, 24);
-              g.fill();
-            } else {
-              g.beginPath(); g.roundRect(-bw / 2, -bh / 2, bw, bh, 12); g.fill();
-            }
-            g.restore();
-            // vạch màu san hô/vàng nhấn bên mép kiểu VOX
-            g.fillStyle = si % 2 === 0 ? RED : GOLD;
-            g.fillRect(-bw / 2 + 6, -bh / 2 + 12, 8, bh - 24);
-            drawRichText(g, its.caption, -bw / 2 + padX + 8, 2, 54, bw - padX * 2 - 12, pCap, 'left', 850, bh - padY, { kineticScale: true, heroRatio: 1.32, wordPhysics: true });
-            g.restore();
+            drawEditorialCapBox(bx, by, bw, bh, 'left', capRight ? 0.012 : -0.012);
           } else {
             const cx = capRight ? W * 0.71 : W * 0.29;
             const cy = H * 0.77;
@@ -2207,6 +2813,551 @@ function renderScene(g, c, t, W, H, imgs, opts = {}) {
           }
           const m = drawRichText(g, its.caption, W * 0.50, cy, 60, W * 0.82, pCap, 'center', 850, H * 0.24, { kineticScale: true, heroRatio: 1.36, wordPhysics: true });
           if (m.width > 40) drawUnderline(g, W * 0.50, cy + m.height / 2 + 20, Math.min(m.width * 0.48, W * 0.38), cl((pCap - 0.58) / 0.42), RED);
+        }
+      }
+      return;
+    }
+
+    // ===== J) CHƯƠNG — MỞ CHƯƠNG TOÀN MÀN HÌNH (VOX Editorial Chapter Reset) =====
+    if (c.kieu === 'chuong') {
+      const palettes = [
+        { tint: 'rgba(230, 84, 79, 0.11)', accent: RED, secondary: GOLD },
+        { tint: 'rgba(46, 155, 136, 0.12)', accent: TEAL, secondary: GOLD },
+        { tint: 'rgba(76, 114, 196, 0.12)', accent: BLUE, secondary: RED },
+        { tint: 'rgba(232, 179, 57, 0.15)', accent: '#C28212', secondary: TEAL },
+      ];
+      const pal = palettes[(parseInt(its.num, 10) - 1 + palettes.length) % palettes.length] || palettes[0];
+      const pIn = cl((lt - 0.03) / 0.44);
+      const pRule = cl((lt - 0.14) / 0.42);
+      const pTitle = cl((lt - 0.16) / cl(span * 0.42, 0.55, 1.4));
+      const pSub = cl((lt - 0.48) / 0.44);
+
+      // dải màu nước phủ trang tạo nhịp nghỉ thị giác rõ rệt giữa các chương
+      g.save();
+      g.globalAlpha *= ezOutExpo(pIn);
+      g.fillStyle = pal.tint;
+      g.fillRect(-W * 0.08, -H * 0.08, W * 1.16, H * 1.16);
+      // khung viền tạp chí mảnh tinh tế
+      g.strokeStyle = 'rgba(36, 48, 60, 0.15)'; g.lineWidth = 2.2;
+      g.strokeRect(doc ? 44 : 68, doc ? 70 : 54, W - (doc ? 88 : 136), H - (doc ? 140 : 108));
+      // số chương khổng lồ mờ ở hậu cảnh
+      g.font = `900 ${doc ? 420 : 540}px ${F_BOLD}`;
+      g.fillStyle = pal.accent;
+      g.globalAlpha *= 0.13;
+      g.textAlign = 'right'; g.textBaseline = 'middle';
+      g.fillText(its.num || '01', W - (doc ? 48 : 88) - sceneU * 24, doc ? H * 0.25 : H * 0.34);
+      g.restore();
+
+      const lx = doc ? W * 0.10 : W * 0.11;
+      const maxW = doc ? W * 0.80 : (its.visual ? W * 0.54 : W * 0.72);
+      const badgeY = doc ? H * 0.31 : H * 0.30;
+
+      // nhãn viên thuốc CHƯƠNG 01
+      g.save();
+      const popB = ezOutBack(pIn, 1.3);
+      g.globalAlpha *= cl(pIn * 2.4);
+      const badgeTxt = `CHƯƠNG ${its.num || '01'}`;
+      g.font = `900 ${doc ? 28 : 30}px ${F_BOLD}`;
+      const bw = g.measureText(badgeTxt).width + 48, bh = 54;
+      g.translate(lx + bw / 2, badgeY);
+      g.scale(0.88 + 0.12 * popB, 0.88 + 0.12 * popB);
+      g.fillStyle = pal.accent;
+      g.beginPath(); g.roundRect(-bw / 2, -bh / 2, bw, bh, 999); g.fill();
+      g.fillStyle = '#FFFFFF'; g.textAlign = 'center'; g.textBaseline = 'middle';
+      g.fillText(badgeTxt, 0, 1);
+      g.restore();
+
+      // đường mực ngang kéo dài từ nhãn chương
+      drawHandLine(g, lx, badgeY + 52, lx + maxW * 0.88, badgeY + 52, pRule, pal.accent, 5.5);
+
+      const titleY = doc ? H * 0.49 : H * 0.52;
+      const mTitle = drawRichText(g, its.title || '', lx, titleY, doc ? 82 : 96, maxW, pTitle, 'left', 900, H * 0.34, { kineticScale: true, heroRatio: 1.36, wordPhysics: true, accentColor: pal.accent });
+      if (its.sub && pSub > 0) {
+        drawRichText(g, its.sub, lx, titleY + mTitle.height / 2 + 54, doc ? 40 : 44, maxW * 0.94, pSub, 'left', 700, H * 0.18, { baseColor: MUTED });
+      }
+      if (its.visual) {
+        if (!doc) drawToken(g, its.visual, W * 0.78, H * 0.50, W * 0.26, H * 0.44, cl((lt - 0.18) / 0.48), t, imgs, 56, tokOpts);
+        else drawToken(g, its.visual, W * 0.50, H * 0.77, W * 0.46, H * 0.20, cl((lt - 0.18) / 0.48), t, imgs, 48, tokOpts);
+      }
+      return;
+    }
+
+    // ===== K) BÁO CHÍ — TRÍCH BÀI BÁO / NGHIÊN CỨU QUÉT BÚT DẠ VÀNG TRỰC TIẾP (VOX Newspaper Clipping) =====
+    if (c.kieu === 'bao_chi') {
+      const pCard = cl((lt - 0.04) / 0.46);
+      const pHead = cl((lt - 0.14) / 0.42);
+      const pEx = cl((lt - 0.30) / cl(span * 0.44, 0.55, 1.3));
+      const uCard = ezOutExpo(pCard);
+      const cw = doc ? W * 0.88 : W * 0.76;
+      const ch = doc ? H * 0.72 : H * 0.78;
+      const tilt = si % 2 === 0 ? -0.014 : 0.014;
+
+      // tự động quét highlight vàng cho cụm chính nếu người viết chưa bọc ==...==
+      let excerpt = its.excerpt || '';
+      if (excerpt && !/==[^=]+==/.test(excerpt)) {
+        const ws = excerpt.split(/\s+/);
+        if (ws.length >= 4) {
+          const a = Math.floor(ws.length * 0.2), b = Math.min(ws.length, Math.ceil(ws.length * 0.82));
+          excerpt = [...ws.slice(0, a), '==' + ws.slice(a, b).join(' ') + '==', ...ws.slice(b)].join(' ');
+        } else {
+          excerpt = `==${excerpt}==`;
+        }
+      }
+
+      g.save();
+      g.globalAlpha *= cl(uCard * 2.2);
+      g.translate(W * 0.50, H * 0.50 + (1 - uCard) * 32);
+      g.rotate(tilt);
+      g.scale(0.92 + 0.08 * ezOutBack(pCard, 0.9), 0.92 + 0.08 * ezOutBack(pCard, 0.9));
+
+      // tờ báo cắt xé mép màu giấy in báo ấm + bóng nổi
+      g.save();
+      g.shadowColor = 'rgba(28, 36, 46, 0.24)'; g.shadowBlur = 32; g.shadowOffsetX = 8; g.shadowOffsetY = 16;
+      g.fillStyle = '#FAF5E8';
+      traceTornRect(g, -cw / 2, -ch / 2, cw, ch, 810 + si * 17, 3.6, 22); g.fill();
+      g.restore();
+      g.strokeStyle = 'rgba(156, 142, 118, 0.45)'; g.lineWidth = 1.6;
+      traceTornRect(g, -cw / 2, -ch / 2, cw, ch, 810 + si * 17, 3.6, 22); g.stroke();
+
+      // 2 dải băng dính washi giữ mép trên bài báo
+      drawWashiTape(g, -cw * 0.30, -ch / 2 + 4, 132, 30, -0.09, 'rgba(232, 179, 57, 0.66)');
+      drawWashiTape(g, cw * 0.32, -ch / 2 + 6, 122, 28, 0.11, 'rgba(230, 84, 79, 0.48)');
+
+      const pad = doc ? 44 : 62;
+      const inL = -cw / 2 + pad, inR = cw / 2 - pad, inW = inR - inL;
+      const mastY = -ch / 2 + (doc ? 56 : 58);
+
+      // dòng Masthead nguồn báo + đường kẻ đôi đặc trưng báo in
+      g.font = `900 ${doc ? 24 : 26}px ${F_BOLD}`;
+      g.fillStyle = RED; g.textAlign = 'left'; g.textBaseline = 'middle';
+      g.fillText(String(its.source || 'TƯ LIỆU BIÊN TẬP').toUpperCase(), inL, mastY);
+      g.font = `700 ${doc ? 20 : 22}px ${F_BOLD}`; g.fillStyle = MUTED; g.textAlign = 'right';
+      g.fillText('ARCHIVED CLIPPING', inR, mastY);
+
+      g.strokeStyle = INK; g.lineWidth = 3.2;
+      g.beginPath(); g.moveTo(inL, mastY + 26); g.lineTo(inR, mastY + 26); g.stroke();
+      g.lineWidth = 1.2;
+      g.beginPath(); g.moveTo(inL, mastY + 33); g.lineTo(inR, mastY + 33); g.stroke();
+
+      // tiêu đề bài báo đậm nét
+      const headY = mastY + (doc ? 112 : 110);
+      const mH = drawRichText(g, its.headline || '', inL, headY, doc ? 48 : 54, inW, pHead, 'left', 900, ch * 0.24, { baseColor: INK, accentColor: RED });
+      const ruleY = headY + mH.height / 2 + 24;
+      g.strokeStyle = 'rgba(36, 48, 60, 0.20)'; g.lineWidth = 1.8;
+      g.beginPath(); g.moveTo(inL, ruleY); g.lineTo(inR, ruleY); g.stroke();
+
+      // các dòng thân bài giả lập mờ phía trên & dưới để câu trích quét highlight bật sáng kiểu VOX!
+      const hasThumb = !!(its.visual && imgs && imgs[its.visual.id]);
+      const exW = (!doc && hasThumb) ? inW * 0.64 : inW;
+      const drawFauxLines = (startY, count, alpha = 0.12) => {
+        g.save(); g.fillStyle = `rgba(36, 48, 60, ${alpha})`;
+        for (let k = 0; k < count; k++) {
+          const wFrac = k === count - 1 ? 0.68 : (0.94 - (k % 2) * 0.05);
+          g.beginPath(); g.roundRect(inL, startY + k * 24, exW * wFrac, 11, 4); g.fill();
+        }
+        g.restore();
+      };
+      const exCenterY = ruleY + (ch / 2 - ruleY) * (doc ? 0.44 : 0.48);
+      const mEx = pEx > 0
+        ? drawRichText(g, excerpt, inL, exCenterY, doc ? 44 : 48, exW, pEx, 'left', 800, ch * 0.36, { kineticScale: true, heroRatio: 1.20, wordPhysics: false })
+        : { height: 120 };
+      const topFauxY = Math.max(ruleY + 20, exCenterY - mEx.height / 2 - 64);
+      const botFauxY = Math.min(ch / 2 - 66, exCenterY + mEx.height / 2 + 28);
+      if (topFauxY + 34 < exCenterY - mEx.height / 2) drawFauxLines(topFauxY, 2, 0.11);
+      if (botFauxY + 34 < ch / 2 - 14) drawFauxLines(botFauxY, 2, 0.10);
+
+      if (hasThumb && !doc) {
+        const tw = inW * 0.31, th = ch - (ruleY - (-ch / 2)) - 56;
+        const tx = inR - tw / 2, ty = ruleY + th / 2 + 22;
+        const aim = imgs[its.visual.id];
+        drawPolaroidFrame(g, aim, tx, ty, tw, Math.min(th, tw * 1.12), 0.03, '', cl((lt - 0.20) / 0.45), 850 + si, its.visual, t, imgs);
+      }
+      g.restore();
+      return;
+    }
+
+    // ===== L) BẢNG GHIM — ẢNH & THẺ DÁN BẢNG NỐI SỢI CHỈ ĐỎ ĐỘNG (VOX Investigation Pinboard) =====
+    if (c.kieu === 'bang_ghim') {
+      const cards = its.cards || [], n = Math.max(1, cards.length);
+      const beats = c.beats || cards.map((_, k) => 0.08 + k * (span * 0.72 / n));
+
+      // mặt bảng ghim giấy kraft/cork ấm + lưới chấm mảnh
+      g.save();
+      g.fillStyle = 'rgba(196, 166, 126, 0.16)';
+      g.fillRect(-W * 0.08, -H * 0.08, W * 1.16, H * 1.16);
+      g.fillStyle = 'rgba(120, 96, 68, 0.15)';
+      const step = 46;
+      for (let x = 24; x < W; x += step) {
+        for (let y = 24; y < H; y += step) {
+          g.beginPath(); g.arc(x, y, 1.6, 0, Math.PI * 2); g.fill();
+        }
+      }
+      g.restore();
+
+      // bố trí các thẻ dạng chòm sao tự nhiên (không cứng lưới) + tọa độ đầu đinh ghim
+      const layoutPts = [];
+      for (let k = 0; k < n; k++) {
+        if (!doc) {
+          if (n === 2) {
+            layoutPts.push({ x: W * (0.28 + k * 0.44), y: H * (k === 0 ? 0.46 : 0.56), cw: W * 0.34, ch: H * 0.56, tilt: k === 0 ? -0.05 : 0.045 });
+          } else if (n === 3) {
+            const xs = [W * 0.21, W * 0.50, W * 0.79], ys = [H * 0.42, H * 0.60, H * 0.40], ts = [-0.055, 0.035, -0.042];
+            layoutPts.push({ x: xs[k], y: ys[k], cw: W * 0.26, ch: H * 0.49, tilt: ts[k] });
+          } else {
+            const xs = [W * 0.18, W * 0.40, W * 0.62, W * 0.83], ys = [H * 0.38, H * 0.64, H * 0.36, H * 0.62], ts = [-0.055, 0.045, -0.04, 0.05];
+            layoutPts.push({ x: xs[k], y: ys[k], cw: W * 0.215, ch: H * 0.42, tilt: ts[k] });
+          }
+        } else {
+          const u = n === 1 ? 0.5 : k / (n - 1);
+          const x = W * (k % 2 === 0 ? 0.36 : 0.64);
+          const y = H * (n <= 2 ? (0.32 + u * 0.36) : (0.19 + u * 0.62));
+          layoutPts.push({ x, y, cw: W * (n <= 2 ? 0.62 : 0.52), ch: H * (n <= 2 ? 0.30 : (n === 3 ? 0.24 : 0.20)), tilt: k % 2 === 0 ? -0.048 : 0.046 });
+        }
+      }
+
+      // 1) Vẽ các thẻ ghim Polaroid trước
+      const pinCoords = layoutPts.map(pt => ({ px: pt.x + Math.sin(pt.tilt) * (pt.ch * 0.42), py: pt.y - Math.cos(pt.tilt) * (pt.ch * 0.44) }));
+      cards.forEach((cd, k) => {
+        const pk = cl((lt - beats[k]) / 0.44);
+        if (pk <= 0) return;
+        const pt = layoutPts[k];
+        const aim = cd.visual && imgs && imgs[cd.visual.id];
+        if (cd.visual) {
+          drawPolaroidFrame(g, aim, pt.x, pt.y, pt.cw, pt.ch, pt.tilt, cd.text || '', pk, 410 + k * 29, cd.visual, t, imgs);
+        } else {
+          // thẻ ghi chú giấy index có dòng kẻ khi chỉ có chữ
+          const pop = ezOutBack(pk, 1.3);
+          g.save();
+          g.globalAlpha *= cl(pk * 2.4);
+          g.translate(pt.x, pt.y + (1 - ezOutExpo(pk)) * 32);
+          g.rotate(pt.tilt);
+          g.scale(0.86 + 0.14 * pop, 0.86 + 0.14 * pop);
+          g.save();
+          g.shadowColor = 'rgba(28,36,46,0.22)'; g.shadowBlur = 22; g.shadowOffsetY = 10;
+          g.fillStyle = '#FFFDF5'; g.beginPath(); g.roundRect(-pt.cw / 2, -pt.ch / 2, pt.cw, pt.ch, 8); g.fill();
+          g.restore();
+          g.strokeStyle = 'rgba(230,84,79,0.45)'; g.lineWidth = 2.4;
+          g.beginPath(); g.moveTo(-pt.cw / 2 + 16, -pt.ch / 2 + 44); g.lineTo(pt.cw / 2 - 16, -pt.ch / 2 + 44); g.stroke();
+          drawRichText(g, cd.text || '', 0, 14, doc ? 38 : 42, pt.cw - 44, pk, 'center', 850, pt.ch - 76, { kineticScale: true, heroRatio: 1.24 });
+          g.restore();
+        }
+      });
+
+      // 2) Vẽ các sợi chỉ đỏ điều tra nối giữa các đinh ghim
+      for (let k = 1; k < n; k++) {
+        const pYarn = cl((lt - (beats[k] + 0.10)) / 0.44);
+        if (pYarn <= 0) continue;
+        const a = pinCoords[k - 1], b = pinCoords[k];
+        drawRedYarn(g, a.px, a.py, b.px, b.py, pYarn, doc ? 22 : 34);
+      }
+
+      // 3) Vẽ đinh ghim 3D đè lên đầu sợi chỉ cho thật như ghim tay
+      const pinCols = [RED, GOLD, TEAL, RED];
+      cards.forEach((_, k) => {
+        const pk = cl((lt - beats[k]) / 0.34);
+        if (pk <= 0) return;
+        drawPushpin(g, pinCoords[k].px, pinCoords[k].py, pinCols[k % pinCols.length], pk);
+      });
+      return;
+    }
+
+    // ===== M) TRÍCH DẪN — CHÂN DUNG + CÂU NÓI LỚN CỦA NHÂN VẬT (Editorial Pull-Quote) =====
+    if (c.kieu === 'trich_dan') {
+      const hasPort = !!(its.portrait && imgs && imgs[its.portrait.id]);
+      const pPort = cl((lt - 0.04) / 0.48);
+      const pQuote = cl((lt - 0.16) / cl(span * 0.48, 0.60, 1.5));
+      const pAuth = cl((lt - span * 0.54) / 0.40);
+
+      if (hasPort && !doc) {
+        const imP = imgs[its.portrait.id];
+        drawWashBlob(g, W * 0.24, H * 0.50, W * 0.22, H * 0.34, 'rgba(232, 179, 57, 0.15)');
+        drawPolaroidFrame(g, imP, W * 0.24, H * 0.50, W * 0.33, H * 0.64, -0.032, '', pPort, 910 + si, its.portrait, t, imgs);
+        drawWashiTape(g, W * 0.24, H * 0.185, 118, 28, -0.04, 'rgba(230, 84, 79, 0.58)');
+
+        const qx = W * 0.46, qw = W * 0.46;
+        // dấu ngoặc kép lớn trang trí kiểu tạp chí
+        g.save();
+        g.globalAlpha *= 0.24 * ezOutExpo(pPort);
+        g.font = `900 220px Georgia, serif`; g.fillStyle = RED; g.textAlign = 'left'; g.textBaseline = 'top';
+        g.fillText('“', qx - 24, H * 0.12);
+        g.restore();
+
+        const mQ = drawRichText(g, its.quote || '', qx, H * 0.46, 56, qw, pQuote, 'left', 850, H * 0.48, { kineticScale: true, heroRatio: 1.32, wordPhysics: true });
+        const authY = H * 0.46 + mQ.height / 2 + 44;
+        if (its.author && pAuth > 0) {
+          drawHandLine(g, qx, authY - 18, qx + Math.min(220, qw * 0.45), authY - 18, pAuth, RED, 4.5);
+          drawRichText(g, `— ${its.author.toUpperCase()}`, qx, authY + 22, 30, qw, pAuth, 'left', 800, 72, { baseColor: MUTED });
+        }
+      } else if (hasPort && doc) {
+        const imP = imgs[its.portrait.id];
+        drawWashBlob(g, W * 0.50, H * 0.27, W * 0.36, H * 0.18, 'rgba(232, 179, 57, 0.15)');
+        drawPolaroidFrame(g, imP, W * 0.50, H * 0.27, W * 0.56, H * 0.32, -0.028, '', pPort, 910 + si, its.portrait, t, imgs);
+        g.save();
+        g.globalAlpha *= 0.22 * ezOutExpo(pPort);
+        g.font = `900 180px Georgia, serif`; g.fillStyle = RED; g.textAlign = 'center'; g.textBaseline = 'top';
+        g.fillText('“', W * 0.50, H * 0.43);
+        g.restore();
+        const mQ = drawRichText(g, its.quote || '', W * 0.50, H * 0.63, 52, W * 0.84, pQuote, 'center', 850, H * 0.30, { kineticScale: true, heroRatio: 1.28, wordPhysics: true });
+        if (its.author && pAuth > 0) {
+          const ay = H * 0.63 + mQ.height / 2 + 42;
+          drawHandLine(g, W * 0.38, ay - 16, W * 0.62, ay - 16, pAuth, RED, 4.2);
+          drawRichText(g, `— ${its.author.toUpperCase()}`, W * 0.50, ay + 24, 30, W * 0.80, pAuth, 'center', 800, 66, { baseColor: MUTED });
+        }
+      } else {
+        // trích dẫn toàn khung không cần ảnh chân dung
+        drawWashBlob(g, W * 0.50, H * 0.48, doc ? W * 0.44 : W * 0.36, doc ? H * 0.20 : H * 0.28, 'rgba(230, 84, 79, 0.09)');
+        g.save();
+        g.globalAlpha *= 0.22 * ezOutExpo(pPort);
+        g.font = `900 ${doc ? 220 : 280}px Georgia, serif`; g.fillStyle = RED; g.textAlign = 'center'; g.textBaseline = 'top';
+        g.fillText('“', W * 0.50, doc ? H * 0.18 : H * 0.10);
+        g.restore();
+        const mQ = drawRichText(g, its.quote || '', W * 0.50, H * 0.49, doc ? 60 : 68, W * 0.78, pQuote, 'center', 900, H * 0.44, { kineticScale: true, heroRatio: 1.34, wordPhysics: true });
+        if (its.author && pAuth > 0) {
+          const ay = H * 0.49 + mQ.height / 2 + 48;
+          drawHandLine(g, W * 0.42, ay - 18, W * 0.58, ay - 18, pAuth, RED, 4.5);
+          drawRichText(g, `— ${its.author.toUpperCase()}`, W * 0.50, ay + 26, 32, W * 0.74, pAuth, 'center', 800, 72, { baseColor: MUTED });
+        }
+      }
+      return;
+    }
+
+    // ===== N) DÒNG THỜI GIAN — CAMERA TRƯỢT NGANG QUA CÁC MỐC (Scrolling Timeline) =====
+    if (c.kieu === 'dong_thoi_gian') {
+      const stops = its.stops || [], n = Math.max(1, stops.length);
+      const beats = c.beats || stops.map((_, k) => 0.14 + k * (span * 0.72 / n));
+      const pTrack = cl((lt - 0.04) / 0.48);
+      const cols = [BLUE, TEAL, GOLD, RED, INK];
+
+      if (!doc) {
+        const axisY = H * 0.52;
+        const x0 = W * 0.08, x1 = W * 0.92;
+        // trục thời gian vẽ tay + vạch chia thước lịch sử
+        drawArrow(g, x0, axisY, W * 0.50, axisY, x1 + 12, axisY, pTrack, INK, 5.5);
+        g.save(); g.strokeStyle = 'rgba(36, 48, 60, 0.18)'; g.lineWidth = 2;
+        const nTicks = 24;
+        for (let k = 0; k <= nTicks; k++) {
+          const u = k / nTicks;
+          if (u > ezOutExpo(pTrack)) break;
+          const tx = x0 + (x1 - x0) * u;
+          g.beginPath(); g.moveTo(tx, axisY - 8); g.lineTo(tx, axisY + 8); g.stroke();
+        }
+        g.restore();
+
+        stops.forEach((st, k) => {
+          const pk = cl((lt - beats[k]) / 0.44);
+          if (pk <= 0) return;
+          const u = n === 1 ? 0.5 : k / (n - 1);
+          const x = W * (0.17 + u * 0.66);
+          const above = k % 2 === 0;
+          const col = k === n - 1 ? RED : cols[k % cols.length];
+          const stemLen = 74;
+          const pop = ezOutBack(pk, 1.35);
+
+          // thân đứng nối từ trục lên/xuống thẻ mốc
+          drawHandLine(g, x, axisY, x, axisY + (above ? -stemLen : stemLen), pk, col, 4.0);
+          // chấm tròn trên trục thời gian
+          g.save(); g.translate(x, axisY); g.scale(pop, pop);
+          g.fillStyle = '#FFFDF8'; g.beginPath(); g.arc(0, 0, 16, 0, Math.PI * 2); g.fill();
+          g.strokeStyle = col; g.lineWidth = 5.5; g.stroke();
+          g.fillStyle = col; g.beginPath(); g.arc(0, 0, 6.5, 0, Math.PI * 2); g.fill();
+          g.restore();
+
+          // huy hiệu năm/mốc thời gian đặt ngay phía đối diện trên trục
+          g.save();
+          g.globalAlpha *= cl(pk * 2.4);
+          const dStr = String(st.date || '').toUpperCase();
+          g.font = `900 28px ${F_BOLD}`;
+          const dw = Math.max(94, g.measureText(dStr).width + 34), dh = 44;
+          const dy = axisY + (above ? 46 : -46);
+          g.translate(x, dy); g.scale(0.86 + 0.14 * pop, 0.86 + 0.14 * pop);
+          g.fillStyle = col; g.beginPath(); g.roundRect(-dw / 2, -dh / 2, dw, dh, 999); g.fill();
+          g.fillStyle = '#FFFFFF'; g.textAlign = 'center'; g.textBaseline = 'middle';
+          g.fillText(dStr, 0, 1);
+          g.restore();
+
+          // thẻ nội dung mốc (kèm icon nhỏ nếu có), kẹp an toàn trong khung khi camera lia ngang
+          const cardW = Math.min(W * 0.245, (W * 0.82) / Math.max(2, Math.ceil(n / 2)) - 20);
+          const cardX = cl(x, cardW / 2 + 64, W - cardW / 2 - 64);
+          const cardY = axisY + (above ? -stemLen - 108 : stemLen + 108);
+          g.save();
+          g.globalAlpha *= cl(pk * 2.2);
+          g.translate(cardX, cardY + (1 - ezOutExpo(pk)) * (above ? -24 : 24));
+          g.save();
+          g.shadowColor = 'rgba(30, 38, 48, 0.12)'; g.shadowBlur = 18; g.shadowOffsetY = 7;
+          g.fillStyle = '#FFFDF8'; g.beginPath(); g.roundRect(-cardW / 2, -92, cardW, 184, 14); g.fill();
+          g.restore();
+          g.strokeStyle = 'rgba(36, 48, 60, 0.18)'; g.lineWidth = 2; g.stroke();
+          g.fillStyle = col; g.fillRect(-cardW / 2 + 18, -92, cardW - 36, 6);
+          if (st.visual) {
+            drawToken(g, st.visual, -cardW * 0.30, 4, cardW * 0.34, 128, pk, t, imgs, 34, tokOpts);
+            drawRichText(g, st.text || '', -cardW * 0.08, 4, 34, cardW * 0.54, pk, 'left', 800, 148, { kineticScale: true, heroRatio: 1.18 });
+          } else {
+            drawRichText(g, st.text || '', 0, 4, 36, cardW - 34, pk, 'center', 800, 152, { kineticScale: true, heroRatio: 1.22 });
+          }
+          g.restore();
+        });
+      } else {
+        // 9:16 trục dọc chạy từ trên xuống dưới
+        const axisX = W * 0.22;
+        const y0 = H * 0.10, y1 = H * 0.90;
+        drawArrow(g, axisX, y0, axisX, H * 0.50, axisX, y1 + 14, pTrack, INK, 5.2);
+        stops.forEach((st, k) => {
+          const pk = cl((lt - beats[k]) / 0.44);
+          if (pk <= 0) return;
+          const u = n === 1 ? 0.5 : k / (n - 1);
+          const y = H * (0.16 + u * 0.68);
+          const col = k === n - 1 ? RED : cols[k % cols.length];
+          const pop = ezOutBack(pk, 1.35);
+
+          g.save(); g.translate(axisX, y); g.scale(pop, pop);
+          g.fillStyle = '#FFFDF8'; g.beginPath(); g.arc(0, 0, 15, 0, Math.PI * 2); g.fill();
+          g.strokeStyle = col; g.lineWidth = 5; g.stroke();
+          g.fillStyle = col; g.beginPath(); g.arc(0, 0, 6, 0, Math.PI * 2); g.fill();
+          g.restore();
+
+          // mốc năm bên trái trục
+          g.save();
+          g.globalAlpha *= cl(pk * 2.4);
+          g.font = `900 28px ${F_BOLD}`; g.fillStyle = col; g.textAlign = 'right'; g.textBaseline = 'middle';
+          g.fillText(String(st.date || '').toUpperCase(), axisX - 28, y);
+          g.restore();
+
+          drawHandLine(g, axisX + 18, y, axisX + 64, y, pk, col, 3.6);
+          const cx = axisX + 74, cw = W - cx - 54, ch = Math.min(200, (H * 0.72) / n - 26);
+          g.save();
+          g.globalAlpha *= cl(pk * 2.2);
+          g.translate(cx + cw / 2 + (1 - ezOutExpo(pk)) * 28, y);
+          g.save();
+          g.shadowColor = 'rgba(30, 38, 48, 0.12)'; g.shadowBlur = 16; g.shadowOffsetY = 6;
+          g.fillStyle = '#FFFDF8'; g.beginPath(); g.roundRect(-cw / 2, -ch / 2, cw, ch, 14); g.fill();
+          g.restore();
+          g.strokeStyle = 'rgba(36, 48, 60, 0.16)'; g.lineWidth = 2; g.stroke();
+          drawRichText(g, st.text || '', -cw / 2 + 24, 0, 38, cw - 48, pk, 'left', 800, ch - 24, { kineticScale: true, heroRatio: 1.20 });
+          g.restore();
+        });
+      }
+      return;
+    }
+
+    // ===== O) BỘ ĐẾM — SỐ CHẠY LỚN HOẶC THANH SO SÁNH TRỰC QUAN (Animated Counter & Bars) =====
+    if (c.kieu === 'bo_dem') {
+      const pRoll = cl((lt - 0.08) / cl(span * 0.48, 0.70, 1.5));
+      const pRollE = ezOutExpo(pRoll);
+      const pTxt = cl((lt - 0.28) / cl(span * 0.40, 0.50, 1.3));
+
+      if (its.kind === 'bars') {
+        const bars = its.bars || [], n = Math.max(1, bars.length);
+        // chuẩn hóa độ dài thanh (tự quy đổi đơn vị thời gian giây/phút/giờ/ngày/năm nếu so sánh chênh lệch!)
+        const unitWeight = suf => {
+          const s = khongDau(suf || '');
+          if (/ty/.test(s)) return 1e9;
+          if (/trieu/.test(s)) return 1e6;
+          if (/nghin|ngan|\bk\b/.test(s)) return 1e3;
+          if (/nam/.test(s)) return 31536000;
+          if (/thang/.test(s)) return 2592000;
+          if (/ngay/.test(s)) return 86400;
+          if (/gio/.test(s)) return 3600;
+          if (/phut/.test(s)) return 60;
+          return 1;
+        };
+        const mags = bars.map(b => Math.max(0.001, Math.abs(b.pv.num || 1) * unitWeight(b.pv.suffix)));
+        const maxM = Math.max(...mags), minM = Math.min(...mags);
+        const useLog = maxM / Math.max(0.001, minM) > 35;
+        const fracs = mags.map(m => {
+          if (useLog) {
+            const hi = Math.log10(maxM + 1), lo = Math.log10(minM + 1);
+            return hi <= lo ? 0.85 : 0.14 + 0.86 * ((Math.log10(m + 1) - lo) / (hi - lo));
+          }
+          return cl(m / maxM, 0.08, 1.0);
+        });
+
+        const topY = its.caption ? (doc ? H * 0.28 : H * 0.29) : (doc ? H * 0.18 : H * 0.16);
+        if (its.caption) {
+          drawRichText(g, its.caption, W * 0.50, doc ? H * 0.15 : H * 0.15, doc ? 54 : 62, W * 0.84, cl((lt - 0.04) / 0.44), 'center', 900, H * 0.16, { kineticScale: true, heroRatio: 1.32 });
+        }
+        const bx = doc ? W * 0.09 : W * 0.12;
+        const bw = doc ? W * 0.82 : W * 0.76;
+        const areaH = (doc ? H * 0.84 : H * 0.86) - topY;
+        const rowH = areaH / n;
+        const barColors = [RED, TEAL, BLUE, GOLD];
+
+        bars.forEach((b, k) => {
+          const pk = ezOutExpo(cl((lt - (0.14 + k * 0.22)) / cl(span * 0.44, 0.65, 1.3)));
+          if (pk <= 0) return;
+          const ry = topY + rowH * k;
+          const col = barColors[k % barColors.length];
+          const barH = doc ? Math.min(64, rowH * 0.34) : Math.min(72, rowH * 0.40);
+          const barY = ry + (doc ? 54 : 52);
+
+          // nhãn dòng bên trên thanh
+          g.save();
+          g.globalAlpha *= cl(pk * 2.4);
+          g.font = `800 ${doc ? 36 : 40}px ${F_BOLD}`; g.fillStyle = INK; g.textAlign = 'left'; g.textBaseline = 'middle';
+          g.fillText(b.label, bx, ry + 22, bw * 0.68);
+          // con số chạy sống ở góc phải
+          const valStr = formatCounterVal(b.pv, pk);
+          g.font = `900 ${doc ? 40 : 46}px ${F_BOLD}`; g.fillStyle = col; g.textAlign = 'right';
+          g.fillText(valStr, bx + bw, ry + 22);
+          g.restore();
+
+          // rãnh nền thanh + thanh màu vẽ tay mở rộng
+          g.save();
+          g.fillStyle = 'rgba(36, 48, 60, 0.09)';
+          g.beginPath(); g.roundRect(bx, barY, bw, barH, barH / 2); g.fill();
+          const fillW = Math.max(barH, bw * fracs[k] * pk);
+          g.fillStyle = col;
+          g.beginPath(); g.roundRect(bx, barY, fillW, barH, barH / 2); g.fill();
+          // viền mực nhẹ tạo cảm giác vẽ tay
+          g.strokeStyle = 'rgba(36, 48, 60, 0.26)'; g.lineWidth = 2.6;
+          g.beginPath(); g.roundRect(bx, barY, fillW, barH, barH / 2); g.stroke();
+          g.restore();
+        });
+        return;
+      }
+
+      // Chế độ Hero Rolling Counter (số khổng lồ chạy sống 0 -> target + headline + chú thích)
+      const valStr = formatCounterVal(its.pv, pRollE);
+      const numCol = si % 2 === 0 ? RED : TEAL;
+      if (!doc) {
+        const cx = W * 0.31, cy = H * 0.50;
+        drawWashBlob(g, cx, cy, W * 0.24, H * 0.30, si % 2 === 0 ? 'rgba(230, 84, 79, 0.13)' : 'rgba(46, 155, 136, 0.13)');
+        let fz = 164;
+        g.save();
+        g.font = `900 ${fz}px ${F_BOLD}`;
+        const mw = g.measureText(valStr).width;
+        if (mw > W * 0.44) fz = Math.max(78, Math.floor(fz * (W * 0.44) / mw));
+        g.font = `900 ${fz}px ${F_BOLD}`;
+        g.fillStyle = numCol; g.textAlign = 'center'; g.textBaseline = 'middle';
+        const popN = 0.86 + 0.14 * ezOutBack(cl(pRoll * 1.4), 1.2);
+        g.translate(cx, cy); g.scale(popN, popN);
+        g.fillText(valStr, 0, 0);
+        const tw = g.measureText(valStr).width;
+        g.restore();
+        drawUnderline(g, cx, cy + fz * 0.56, Math.min(tw * 0.85, W * 0.38), cl((pRoll - 0.55) / 0.45), GOLD);
+        drawSparkles(g, cx, cy, Math.min(tw * 0.55 + 32, W * 0.24), fz * 0.62, cl((pRoll - 0.72) / 0.28), GOLD);
+        drawHandLine(g, W * 0.555, H * 0.22, W * 0.555, H * 0.78, cl((lt - 0.16) / 0.40), 'rgba(36, 48, 60, 0.22)', 4);
+        if (pTxt > 0) {
+          const mH = drawRichText(g, its.headline || '', W * 0.59, its.sub ? H * 0.43 : H * 0.50, 66, W * 0.35, pTxt, 'left', 900, H * 0.44, { kineticScale: true, heroRatio: 1.32, wordPhysics: true });
+          if (its.sub) drawRichText(g, its.sub, W * 0.59, H * 0.43 + mH.height / 2 + 52, 40, W * 0.34, cl((pTxt - 0.35) / 0.65), 'left', 700, H * 0.20, { baseColor: MUTED });
+        }
+      } else {
+        const cx = W * 0.50, cy = H * 0.35;
+        drawWashBlob(g, cx, cy, W * 0.38, H * 0.16, 'rgba(230, 84, 79, 0.13)');
+        let fz = 152;
+        g.save();
+        g.font = `900 ${fz}px ${F_BOLD}`;
+        const mw = g.measureText(valStr).width;
+        if (mw > W * 0.84) fz = Math.max(76, Math.floor(fz * (W * 0.84) / mw));
+        g.font = `900 ${fz}px ${F_BOLD}`;
+        g.fillStyle = numCol; g.textAlign = 'center'; g.textBaseline = 'middle';
+        g.fillText(valStr, cx, cy);
+        const tw = g.measureText(valStr).width;
+        g.restore();
+        drawUnderline(g, cx, cy + fz * 0.56, Math.min(tw * 0.80, W * 0.66), cl((pRoll - 0.55) / 0.45), GOLD);
+        drawSparkles(g, cx, cy, Math.min(tw * 0.52 + 28, W * 0.42), fz * 0.60, cl((pRoll - 0.72) / 0.28), GOLD);
+        if (pTxt > 0) {
+          const mH = drawRichText(g, its.headline || '', W * 0.50, H * 0.62, 62, W * 0.82, pTxt, 'center', 900, H * 0.24, { kineticScale: true, heroRatio: 1.32, wordPhysics: true });
+          if (its.sub) drawRichText(g, its.sub, W * 0.50, H * 0.62 + mH.height / 2 + 52, 40, W * 0.80, cl((pTxt - 0.35) / 0.65), 'center', 700, H * 0.16, { baseColor: MUTED });
         }
       }
       return;
@@ -3044,11 +4195,20 @@ function renderScene(g, c, t, W, H, imgs, opts = {}) {
   }
 }
 
+function stripTtsTags(s) {
+  return String(s || '')
+    .replace(/<\/?en>/gi, '')
+    .replace(/\[(?:cười|cuoi|chuckle|thở dài|tho dai|sigh|hắng giọng|hang giong|clear throat)\]|<\|emotion_\d+\|>/gi, '')
+    .replace(/\s+/g, ' ')
+    .trim();
+}
+
 // ---------------- phụ đề tùy chọn (tắt mặc định) ----------------
 function drawSub(g, tl, t, W, H) {
   const q = tl.noi.find(n => t >= n.t - 0.05 && t < n.t + n.d + 0.25);
-  if (!q || !q.loi.trim()) return;
-  const words = q.loi.trim().split(/\s+/), chunks = [];
+  const cleanLoi = q ? stripTtsTags(q.loi) : '';
+  if (!cleanLoi) return;
+  const words = cleanLoi.split(/\s+/), chunks = [];
   for (let i = 0; i < words.length; i += 7) chunks.push(words.slice(i, i + 7));
   const u = cl((t - q.t) / Math.max(0.2, q.d));
   const ci = Math.min(chunks.length - 1, Math.floor(u * chunks.length));
@@ -3101,8 +4261,8 @@ function draw(ctx, tl, t, opts = {}) {
       const mw = a1.bw + (a2.bw - a1.bw) * uMorph;
       const mh = a1.bh + (a2.bh - a1.bh) * uMorph;
       drawToken(ctx, a2.tk, mx, my, mw, mh, 1, t, opts.imgs, 64);
-    } else if (c.kieu === 'tranh' || c.kieu === 'gach_sua') {
-      // B) Quét lật trang giấy ấm kèm dải highlight vàng/san hô (cho cảnh tranh toàn cảnh & gạch sửa)
+    } else if (c.kieu === 'tranh' || c.kieu === 'gach_sua' || c.kieu === 'chuong' || c.kieu === 'bao_chi') {
+      // B) Quét lật trang giấy ấm kèm dải highlight vàng/san hô (cho cảnh tranh, gạch sửa, mở chương & báo chí)
       renderScene(ctx, prev, prev.t1 - 0.02, W, H, opts.imgs);
       const slant = W * 0.09;
       const edgeX = -slant + (W + slant * 2) * u;
@@ -3117,7 +4277,7 @@ function draw(ctx, tl, t, opts = {}) {
       renderScene(ctx, c, t, W, H, opts.imgs);
       ctx.restore();
       ctx.save();
-      ctx.strokeStyle = c.kieu === 'gach_sua' ? RED : GOLD;
+      ctx.strokeStyle = (c.kieu === 'gach_sua' || c.kieu === 'chuong') ? RED : GOLD;
       ctx.lineWidth = 10;
       ctx.beginPath();
       ctx.moveTo(edgeX + slant * 0.5, -10);
@@ -3177,6 +4337,8 @@ function findHeroObject(tl, imgs) {
     for (const c of tl.canh) {
       const it = c.items || {};
       if (c.kieu === 'tranh' && it.art && it.art.loai === 'anh') picks.push(it.art.id);
+      else if (c.kieu === 'trich_dan' && it.portrait && it.portrait.loai === 'anh') picks.push(it.portrait.id);
+      else if (c.kieu === 'bang_ghim' && it.cards && it.cards[0] && it.cards[0].visual && it.cards[0].visual.loai === 'anh') picks.push(it.cards[0].visual.id);
       else if (c.kieu === 'toa_tron' && it.center && it.center.loai === 'anh') picks.push(it.center.id);
       else if (c.kieu === 'don' && it.fx !== 'dau_x' && it.list && it.list[0] && it.list[0].loai === 'anh') picks.push(it.list[0].id);
       else if (c.kieu === 'hanh_trinh' && it.stops && it.stops.length) {
@@ -3271,7 +4433,7 @@ function baiDang(kb, khungOverride) {
   const D = (kb && kb.dang) || {};
   const ten = (kb && kb.ten) || 'Sổ Tay Vẽ Tay';
   const canh = (kb && kb.canh) || [];
-  const lois = canh.map(c => String(c.loi || '').trim()).filter(Boolean);
+  const lois = canh.map(c => stripTtsTags(c.loi)).filter(Boolean);
   const fullText = khongDau(ten + ' ' + lois.join(' '));
   const khung = khungOverride || (kb && kb.khung) || 'ngang';
   const isDoc = khung === 'doc';
@@ -3279,7 +4441,7 @@ function baiDang(kb, khungOverride) {
   const hook = lois[0] || ten;
   const sub = lois[1] || '';
   const twistScene = canh.find(c => c.kieu === 'gach_sua' && c.loi);
-  const midQuote = (twistScene && twistScene.loi) || lois[Math.floor(lois.length * 0.5)] || '';
+  const midQuote = (twistScene && stripTtsTags(twistScene.loi)) || lois[Math.floor(lois.length * 0.5)] || '';
 
   const tags = ['#sotayvetay', '#phattrienbanthan', '#tuduy'];
   if (/hoc|sach|kien thuc|tri tue|thong minh|iq/.test(fullText)) tags.push('#hoctap', '#kienthuc');
@@ -3324,7 +4486,12 @@ const tuDien = () => ({
   nhom: OBJECT_GROUPS,
   nhan_vi: OBJECT_VI,
   mo_ta: { ...OBJECT_DESCS },
-  bo_cuc: ['tranh', 'lồng chữ', 'gạch sửa', 'đường cong', 'cân nghiêng', 'tầng ẩn', 'hành trình', 'truyện tranh', 'tỉ lệ', 'tiêu đề', 'đơn', 'so sánh', 'danh sách'],
+  bo_cuc: [
+    'tranh', 'tranh chia đôi', 'tranh cận cảnh', 'tranh xếp chồng',
+    'chương', 'báo chí', 'bảng ghim', 'trích dẫn', 'dòng thời gian', 'bộ đếm',
+    'lồng chữ', 'gạch sửa', 'đường cong', 'cân nghiêng', 'tầng ẩn', 'hành trình', 'truyện tranh', 'tỉ lệ',
+    'tiêu đề', 'đơn', 'so sánh', 'danh sách',
+  ],
   nguoi: [],
   icon: [...OBJECTS],
 });

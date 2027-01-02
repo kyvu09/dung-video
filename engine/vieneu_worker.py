@@ -99,7 +99,12 @@ def main():
     if v.startswith('auto:'):
         job['voice'] = pick_auto(tts, v[5:]) or None
         say('PICKED\t%s' % (job['voice'] or ''))
-    kw = {}
+    kw = {
+        'temperature': float(job.get('temperature', 0.62)),
+        'top_k': int(job.get('top_k', 15)),
+        'top_p': float(job.get('top_p', 0.86)),
+        'repetition_penalty': float(job.get('repetition_penalty', 1.15)),
+    }
     if job.get('ref_audio'):
         kw['ref_audio'] = job['ref_audio']
     elif job.get('voice'):

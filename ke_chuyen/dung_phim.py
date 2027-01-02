@@ -12,18 +12,45 @@ FF = os.environ.get('FFMPEG', 'ffmpeg')
 def log(*a): print(*a, flush=True)
 
 # ---------------- lời đọc ----------------
+_PROTECT_TAG = re.compile(r'(<en>.*?</en>|\[(?:cười|cuoi|chuckle|thở dài|tho dai|sigh|hắng giọng|hang giong|clear throat)\]|<\|emotion_\d+\|>)', re.I | re.S)
+
 def phat_am():
     try: d = json.load(open(os.path.join(GOC, 'engine', 'phat_am.json'), encoding='utf-8'))
     except Exception: d = {}
-    mp = {k.strip().lower(): v.strip() for k, v in d.items() if k.strip() and v.strip()}
-    rx = re.compile(r'(?<!\w)(' + '|'.join(re.escape(k) for k in sorted(mp, key=len, reverse=True)) + r')(?!\w)', re.I) if mp else None
-    return rx, mp
-def sach(t, rx, mp):
-    if rx: t = rx.sub(lambda m: mp.get(m.group(1).lower(), m.group(1)), t)
+    mp_cs, mp_ci = {}, {}
+    for k, v in (d.items() if isinstance(d, dict) else []):
+        if not isinstance(k, str) or not isinstance(v, str) or k.startswith('_'): continue
+        ks, vs = k.strip(), v.strip()
+        if not ks or not vs: continue
+        if ks.isupper() and len(ks) <= 4: mp_cs[ks] = vs
+        else: mp_ci[ks.lower()] = vs
+    bd_l, bd_r = r'(?<![\w\u00C0-\u1EF9])', r'(?![\w\u00C0-\u1EF9])'
+    rx_cs = re.compile(bd_l + '(' + '|'.join(re.escape(k) for k in sorted(mp_cs, key=len, reverse=True)) + ')' + bd_r) if mp_cs else None
+    rx_ci = re.compile(bd_l + '(' + '|'.join(re.escape(k) for k in sorted(mp_ci, key=len, reverse=True)) + ')' + bd_r, re.I) if mp_ci else None
+    return (rx_cs, mp_cs, rx_ci, mp_ci)
+def sach(t, rx_mp, mp_legacy=None):
+    saved = []
+    def _prot(s):
+        return _PROTECT_TAG.sub(lambda m: (saved.append(m.group(0)) or f'\uE000T{len(saved)-1}\uE001'), s)
+    def _rest(s):
+        for i, tok in enumerate(saved): s = s.replace(f'\uE000T{i}\uE001', tok)
+        return s
+    t = _prot(str(t or ''))
+    if isinstance(rx_mp, tuple) and len(rx_mp) == 4:
+        rx_cs, mp_cs, rx_ci, mp_ci = rx_mp
+        if rx_ci:
+            multi = {k: v for k, v in mp_ci.items() if ' ' in k}
+            if multi:
+                rx_m = re.compile(r'(?<![\w\u00C0-\u1EF9])(' + '|'.join(re.escape(k) for k in sorted(multi, key=len, reverse=True)) + r')(?![\w\u00C0-\u1EF9])', re.I)
+                t = _prot(_rest(rx_m.sub(lambda m: multi.get(m.group(1).lower(), m.group(1)), t)))
+        if rx_cs: t = _prot(_rest(rx_cs.sub(lambda m: mp_cs.get(m.group(1), m.group(1)), t)))
+        if rx_ci: t = _prot(_rest(rx_ci.sub(lambda m: mp_ci.get(m.group(1).lower(), m.group(1)), t)))
+    elif rx_mp and mp_legacy is not None:
+        t = _prot(_rest(rx_mp.sub(lambda m: mp_legacy.get(m.group(1).lower(), m.group(1)), t)))
     t = re.sub(r'(\d)\.(\d{3})(?!\d)', r'\1\2', t); t = re.sub(r'(\d)\.(\d{3})(?!\d)', r'\1\2', t)
     t = re.sub(r'(\d)\s*%', r'\1 phần trăm', t); t = re.sub(r'(\d)\s*[–-]\s*(\d)', r'\1 đến \2', t)
     t = t.replace('…', ', ').replace('...', ', ').replace('–', ', ').replace('—', ', ').replace('&', ' và ')
-    t = re.sub(r'["“”\[\]{}<>#|_~^@*()]', ' ', t); t = re.sub(r'\s*,\s*([.!?])', r'\1', t)
+    t = re.sub(r'["“”\[\]{}<>#|_~^@*()]', ' ', t); t = _rest(t); t = re.sub(r'\s*,\s*([.!?])', r'\1', t)
     return re.sub(r'\s+', ' ', re.sub(r'(\s*,\s*){2,}', ', ', t)).strip(' ,')
 def tron(s):
     s = unicodedata.normalize('NFC', s.lower()); s = re.sub(r'[^\w\s]', ' ', s); return ' '.join(s.split())
@@ -45,7 +72,7 @@ def giong_bac(g):
 
 def doc_giong(loi, work):
     """Đọc mỗi câu vài lượt, cho Whisper nghe lại, giữ lượt rõ chữ nhất."""
-    rx, mp = phat_am(); ra = []
+    pa = phat_am(); ra = []
     if os.environ.get('FAKE_TTS'):
         for l in loi:
             n = int(SR * max(.8, len(l['loi'].split()) / 4.4)); t = np.arange(n) / SR
@@ -57,11 +84,11 @@ def doc_giong(loi, work):
     ds = [str(x[1] if isinstance(x, (list, tuple)) else x) for x in tts.list_preset_voices()]
     LUOT = int(os.environ.get('SO_LUOT', '3')); tep = []; giong_cua = []; cam = []
     for i, l in enumerate(loi):
-        chu = sach(l['loi'], rx, mp); gb = giong_bac(l['giong']); g = gb if gb in ds else next((d for d in ds if gb.lower() in d.lower()), next((d for d in ds if 'Thiện Minh' in d), ds[0])); f = []
+        chu = sach(l['loi'], pa); gb = giong_bac(l['giong']); g = gb if gb in ds else next((d for d in ds if gb.lower() in d.lower()), next((d for d in ds if 'Hải Đăng' in d or 'Thiện Minh' in d), ds[0])); f = []
         for k in range(LUOT):
             p = os.path.join(work, f'g{i:03d}_{k}.wav')
             try:
-                tts.save(tts.infer(chu, voice=g), p)
+                tts.save(tts.infer(chu, voice=g, temperature=0.62, top_k=15, top_p=0.86, repetition_penalty=1.15), p)
                 if co_tieng(p): f.append(p)
                 else: log('  câu không ra tiếng, đọc lại', i, k)
             except Exception as e: log('  lỗi giọng', i, k, e)
@@ -89,7 +116,7 @@ def doc_giong(loi, work):
                 if q == len(f) and tot < .92 and len(f) < LUOT + 3:          # chưa rõ chữ: đọc thêm lượt
                     p2 = os.path.join(work, f'g{i:03d}_{len(f)}.wav')
                     try:
-                        tts.save(tts.infer(chu, voice=giong_cua[i]), p2)
+                        tts.save(tts.infer(chu, voice=giong_cua[i], temperature=0.60, top_k=15, top_p=0.86, repetition_penalty=1.15), p2)
                         if co_tieng(p2): f.append(p2)
                         else: break
                     except Exception: break

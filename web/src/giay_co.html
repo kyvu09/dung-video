@@ -121,14 +121,14 @@
 <div id="app" class="hide">
 <header>
   <b>Sổ tay vẽ tay</b>
-  <small>VOX Paper Cutout & Ảnh chân thực · 9 hình thái sáng tạo · 100% miễn phí Cloudflare Flux</small>
+  <small>VOX Paper Cutout & Ảnh chân thực · 15 hình thái sáng tạo + 4 kiểu khung tranh · VieNeu 48kHz song ngữ</small>
 </header>
 <main>
   <div class="grid">
     <!-- BƯỚC 1 -->
     <div class="card">
       <h2><span>1</span>Tạo kịch bản đa hình thái</h2>
-      <p class="muted">Nhập chủ đề rồi bấm <b>🎬 Gemini tự viết & đạo diễn</b> ngay trong web — AI sẽ tự biến hóa <b>tranh toàn cảnh, chữ lồng hình, gạch sửa tay, đồ thị, cân bập bênh, hành trình, giấy note</b> không lặp bố cục (100% sáng ấm).</p>
+      <p class="muted">Nhập chủ đề rồi bấm <b>🎬 Gemini tự viết & đạo diễn</b> ngay trong web — AI sẽ tự biến hóa <b>15 hình thái VOX</b> (<b>4 kiểu khung tranh</b>, <b>chương, báo chí, bảng ghim chỉ đỏ, trích dẫn, dòng thời gian, bộ đếm</b>, lồng chữ, gạch sửa, đồ thị, cân nghiêng…) không lặp bố cục (100% sáng ấm).</p>
       <label>Chủ đề video</label>
       <input type="text" id="topic" placeholder="VD: Học như kẻ ngốc và ước mơ như thiên tài">
       <label>Ý tưởng hoặc dàn ý riêng (không bắt buộc)</label>
@@ -283,6 +283,29 @@
 
         <div class="row">
           <div style="flex:1;min-width:140px">
+            <label>Mastering giọng đọc (48kHz)</label>
+            <select id="mastering" onchange="saveCfg()">
+              <option value="storytelling" selected>Kể chuyện ấm (khuyên dùng)</option>
+              <option value="natural">Tự nhiên nguyên chất</option>
+              <option value="short_punchy">Shorts sắc nét, lực mạnh</option>
+              <option value="raw">Thô (chỉ lọc trầm 55Hz)</option>
+            </select>
+          </div>
+          <div style="flex:1;min-width:140px">
+            <label>Tốc độ đọc</label>
+            <select id="speed" onchange="saveCfg()">
+              <option value="0.9">0.90x (Chậm sâu lắng)</option>
+              <option value="0.95">0.95x (Thong thả)</option>
+              <option value="1" selected>1.00x (Tự nhiên chuẩn)</option>
+              <option value="1.05">1.05x (Nhanh gọn nhẹ)</option>
+              <option value="1.1">1.10x (Nhịp Shorts nhanh)</option>
+              <option value="1.15">1.15x (Rất nhanh)</option>
+            </select>
+          </div>
+        </div>
+
+        <div class="row">
+          <div style="flex:1;min-width:140px">
             <label>Nhạc nền</label>
             <select id="nhac" onchange="saveCfg()">
               <option value="nhe_nhang" selected>Nhẹ nhàng (khuyên dùng · có Silence Drop)</option>
@@ -347,7 +370,12 @@
 const $ = id => document.getElementById(id);
 const esc = s => String(s || '').replace(/[&<>"]/g, c => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;' }[c]));
 const normVi = s => String(s || '').normalize('NFD').replace(/[\u0300-\u036f]/g, '').replace(/đ/g, 'd').replace(/Đ/g, 'D').toLowerCase();
-const VOICES = ['Hải Đăng', 'Thiện Minh', 'Quốc Tuấn', 'Phạm Tuyên', 'Xuân Vĩnh', 'Thanh Bình', 'Minh Đức', 'Đoan Trang', 'Ngọc Huyền', 'Trúc Ly', 'Ngọc Linh', 'Quỳnh Anh', 'Mai Anh'];
+const VOICE_GROUPS = [
+  { label: 'Nam · Miền Bắc (Khuyên dùng)', items: ['Hải Đăng', 'Thiện Minh', 'Quốc Tuấn', 'Phạm Tuyên', 'Xuân Vĩnh', 'Thanh Bình', 'Minh Đức', 'Thiền Tâm Đức', 'Adam bựa'] },
+  { label: 'Nữ · Miền Bắc', items: ['Ngọc Huyền', 'Ngọc Linh', 'Đoan Trang', 'Trúc Ly', 'Quỳnh Anh', 'Mai Anh'] },
+  { label: 'Miền Nam & Miền Trung', items: ['Thái Sơn', 'Quang Sơn', 'Minh Triết', 'Đức Trí', 'Adam', 'Thùy Dung', 'Ngọc Trân', 'Thục Đoan', 'Mỹ Duyên', 'Kim Thanh'] },
+];
+const VOICES = VOICE_GROUPS.flatMap(g => g.items);
 
 let LEN = 120, AI_LEVEL = 'sang_tao', VAT_TAB = 'all', STYLE = 'vox';
 let TL = null, PLAYING = false, CUR_T = 0, LAST_TS = 0, PV_MODE = 'ngang', ACTIVE_SCENE = -1;
@@ -392,20 +420,32 @@ function setStyle(st, skipSave = false) {
 }
 
 function saveCfg() {
-  localStorage.setItem('gc_cfg', JSON.stringify({ khung: $('khung').value, giong: $('giong').value, nhac: $('nhac').value, phude: $('phude').checked, phong_cach: STYLE, nhac_v2: 1 }));
+  localStorage.setItem('gc_cfg', JSON.stringify({
+    khung: $('khung').value,
+    giong: $('giong').value,
+    mastering: $('mastering') ? $('mastering').value : 'storytelling',
+    speed: $('speed') ? $('speed').value : '1',
+    nhac: $('nhac').value,
+    phude: $('phude').checked,
+    phong_cach: STYLE,
+    nhac_v2: 1,
+  }));
 }
 function loadCfg() {
-  $('giong').innerHTML = VOICES.map(v => `<option value="${v}">${v}</option>`).join('');
+  $('giong').innerHTML = VOICE_GROUPS.map(g => `<optgroup label="${esc(g.label)}">${g.items.map(v => `<option value="${esc(v)}">${esc(v)}${v === 'Hải Đăng' ? ' (Mặc định)' : ''}</option>`).join('')}</optgroup>`).join('');
   try {
     const c = JSON.parse(localStorage.getItem('gc_cfg') || '{}');
     if (c.khung) $('khung').value = c.khung;
     if (c.giong && VOICES.includes(c.giong)) $('giong').value = c.giong;
+    else $('giong').value = 'Hải Đăng';
+    if ($('mastering') && c.mastering) $('mastering').value = c.mastering;
+    if ($('speed') && c.speed) $('speed').value = String(c.speed);
     // nâng cấp 1 lần từ mặc định cũ "tat" -> "nhe_nhang" để bật Silence Drop ngay (nếu người dùng tự đổi lại sau thì vẫn giữ)
     if (c.nhac && (c.nhac_v2 || c.nhac !== 'tat')) $('nhac').value = c.nhac;
     else $('nhac').value = 'nhe_nhang';
     $('phude').checked = !!c.phude;
     setStyle(c.phong_cach || 'vox', true);
-  } catch (e) { $('nhac').value = 'nhe_nhang'; setStyle('vox', true); }
+  } catch (e) { $('giong').value = 'Hải Đăng'; $('nhac').value = 'nhe_nhang'; setStyle('vox', true); }
 }
 
 function fmtT(s) {
@@ -435,15 +475,31 @@ function buildPrompt() {
   const maxNew = Math.max(8, Math.round(scenes * 0.9));
 
   const isRealStyle = STYLE !== 'mau_nuoc';
-  const creativeLayouts = `- tranh (${isRealStyle ? 'Ảnh chụp đời thực cắt dán VOX / khung phóng sự — DÙNG CHO 35–45% SỐ CẢNH KỂ CHUYỆN ĐẮT GIÁ!' : 'Tranh màu nước toàn khung hòa nền giấy — DÙNG CHO 35–45% SỐ CẢNH KỂ CHUYỆN!'}):
-  HIỆN: ${isRealStyle ? '@tranh_khuya_dien_thoai | Bạn mở điện thoại *5 phút* rồi ==mất cả 2 tiếng==' : '@tranh_con_duong_suong | Tương lai *không bao giờ* đi theo ==đường thẳng=='}
+  const minVariety = LEN >= 240 ? '11–14' : (LEN >= 150 ? '9–12' : '7–10');
+  const creativeLayouts = `- tranh (Tự xoay vòng 4 kiểu khung — hoặc gọi đích danh: "tranh cắt dán", "tranh chia đôi", "tranh cận cảnh", "tranh xếp chồng"! DÙNG CHO 30–40% SỐ CẢNH KỂ CHUYỆN):
+  • Cắt dán washi / Chia đôi 55-45: HIỆN: ${isRealStyle ? '@tranh_khuya_dien_thoai | Bạn mở điện thoại *5 phút* rồi ==mất cả 2 tiếng==' : '@tranh_con_duong_suong | Tương lai *không bao giờ* đi theo ==đường thẳng=='}
+  • Cận cảnh + khoanh đỏ chỉ mũi tên chú thích: HIỆN: @tranh_telomere | Đồng hồ sinh học *Telomere* | Mũ bảo vệ đầu *DNA*
+  • Xếp chồng 2–3 ảnh Polaroid bật theo câu nói: HIỆN: @tranh_1 : Mốc 1 + @tranh_2 : Mốc 2 + @tranh_3 : Mốc 3 | Câu chốt *đắt giá*
+- chương (Mở chương toàn màn hình 4 bảng màu giấy xoay vòng — dùng chia nhịp cho video từ 2–5 phút):
+  HIỆN: 01 | *Tên Chương* | Một dòng phụ đề gợi tò mò
+- báo chí (Trích đoạn bài báo / nghiên cứu dán băng dính + quét bút dạ vàng trực tiếp):
+  HIỆN: NATURE · 2025 | Tiêu đề bài nghiên cứu | Trích đoạn đắt giá có ==cụm highlight==
+- bảng ghim (Bảng ghim 2–4 ảnh/thẻ nối sợi chỉ đỏ động kiểu điều tra VOX):
+  HIỆN: @tranh_1 : Mảnh ghép 1 | @tranh_2 : Mảnh ghép 2 | @tranh_3 : Mảnh ghép *chốt*
+- trích dẫn (Chân dung nhân vật + dấu ngoặc kép lớn + câu nói đắt giá):
+  HIỆN: @tranh_nhan_vat | Câu nói lớn có *từ nhấn* và ==highlight== | Tên Nhân Vật · Chức danh
+- dòng thời gian (Camera trượt ngang mượt qua 2–5 mốc lịch sử):
+  HIỆN: 1920 : Mốc *đầu tiên* | 1970 : Bước ngoặt | 2025 : Kỷ nguyên ==hiện tại==
+- bộ đếm (Số chạy lớn 0 → X HOẶC thanh so sánh ngang cách nhau dấu ;):
+  HIỆN: 100 tỷ | Ngôi sao trong ==Dải Ngân Hà== | Xác suất có *sự sống* cực cao
+  (Hoặc thanh so sánh: HIỆN: Siêu máy tính : 10000 năm ; Máy lượng tử : 200 giây | Khoảng cách *tốc độ*)
 - lồng chữ (Chữ khổng lồ lồng đồ vật trực tiếp giữa dòng kiểu VOX motion graphic):
   HIỆN: ĐỪNG [@dien_thoai_sang] *CHỜ ĐỢI* | HÃY [@cuon_so_mo] ==BẮT ĐẦU==
 - gạch sửa (Cú twist / phản biện mạnh — tự động bật Silence Drop ngắt nhạc 2 giây! Gạch xoẹt đỏ câu sai -> viết sửa tay):
   HIỆN: Phải biết trước 20 năm | *Không ai* đoán trước được ==tương lai==
 - đường cong (Đồ thị vẽ tay sống có đường kỳ vọng nét đứt + chấm sáng):
   HIỆN: thung_lung | Thời gian -> Kết quả | Thung lũng *nản lòng* -> Điểm *bứt phá*
-- cân nghiêng (Cân bập bênh cơ học động nghiêng theo bên thắng — thay thế so sánh 2 cột cũ):
+- cân nghiêng (Cân bập bênh cơ học động nghiêng theo bên thắng):
   HIỆN: @mat_na : Sợ mất mặt | @cuc_tay : *Dám sai* để trưởng thành
 - tầng ẩn (Mặt cắt mặt nước gợn sóng: 10% bề nổi trên nước / 90% tầng sâu dưới nước):
   HIỆN: @chiec_cup : Thành quả *10%* | Nỗ lực thầm lặng ; Thử và sai ; ==Kiên trì== mỗi ngày
@@ -500,12 +556,13 @@ ${AI_LEVEL !== 'kho' ? '(Khai báo ngay dưới đây TẤT CẢ dòng "ẢNH: @
 LỜI: <lời đọc tự nhiên; ĐAN XEN nhịp cắt: 3–4 cảnh CỰC NGẮN 4–9 tiếng (~1.5–2s) xen cảnh giải thích 16–24 tiếng (~4–5s)>
 HIỆN: <nội dung khớp sát câu LỜI>
 
-3. 9 HÌNH THÁI SÁNG TẠO — LUẬT CHỐNG LẶP CỨNG (KHÔNG lặp cùng 1 kiểu trong 3 cảnh liên tiếp, cả video dùng ít nhất 6–8 kiểu khác nhau):
+3. 15 HÌNH THÁI SÁNG TẠO + 4 KIỂU KHUNG TRANH — LUẬT CHỐNG LẶP CỨNG (KHÔNG lặp cùng 1 kiểu trong 3 cảnh liên tiếp, cả video dùng ít nhất ${minVariety} kiểu khác nhau):
 ${creativeLayouts}
 
-4. NHẤN MẠNH CHỮ & VẬT LÝ CHỮ:
+4. NHẤN MẠNH CHỮ, VẬT LÝ CHỮ & PHÁT ÂM SONG NGỮ VIENEU:
 - Bọc 1–2 từ đắt giá trong *...* để phóng to tô đỏ (từ hành động như *rơi*, *sụp đổ*, *áp lực*, *mở rộng*, *ảo tưởng* có hiệu ứng vật lý tự động).
 - Bọc 1 cụm ngắn trong ==...== để quét bút highlight vàng kèm tiếng bút dạ quẹt giấy.
+- Trong LỜI: GIỮ NGUYÊN chính tả tiếng Anh tự nhiên (Albert Einstein, Big Bang, telomere, robot, podcast) — KHÔNG tự phiên âm kiểu tiếng Việt như "Bích Beng"; với từ viết tắt ít gặp có thể bọc <en>U A P</en> hoặc <en>The Diary Of A C E O</en>.
 
 ${assetSection}
 
@@ -936,6 +993,12 @@ async function uploadCustomImg(inp) {
 function getFirstObjectInScene(c) {
   const it = (c && c.items) || {};
   if (it.art && it.art.loai === 'anh') return it.art.id;
+  if (it.photos) for (const ph of it.photos) if (ph && ph.visual && ph.visual.loai === 'anh') return ph.visual.id;
+  if (it.portrait && it.portrait.loai === 'anh') return it.portrait.id;
+  if (it.thumb && it.thumb.loai === 'anh') return it.thumb.id;
+  if (it.badge && it.badge.loai === 'anh') return it.badge.id;
+  if (it.pins) for (const p of it.pins) if (p && p.visual && p.visual.loai === 'anh') return p.visual.id;
+  if (it.nodes) for (const n of it.nodes) if (n && n.visual && n.visual.loai === 'anh') return n.visual.id;
   if (it.list) for (const x of it.list) if (x && x.loai === 'anh') return x.id;
   if (it.center && it.center.loai === 'anh') return it.center.id;
   if (it.visual && it.visual.loai === 'anh') return it.visual.id;
@@ -1015,7 +1078,8 @@ function updateSceneEditor(ci) {
   }
   const c = TL.canh[ci];
   $('sceneEdit').classList.remove('hide');
-  $('scTitle').textContent = `Chỉnh hình Cảnh #${ci + 1} (${c.kieu.replace('_', ' ')})`;
+  const modeSuffix = (c.kieu === 'tranh' && c.items && c.items.mode) ? ` · ${c.items.mode.replace('_', ' ')}` : '';
+  $('scTitle').textContent = `Chỉnh hình Cảnh #${ci + 1} (${c.kieu.replace(/_/g, ' ')}${modeSuffix})`;
   const curObj = getFirstObjectInScene(c);
   $('scCurCode').textContent = curObj ? `Đang dùng: ${curObj}` : 'Chưa có đồ vật';
   $('scLoi').textContent = c.loi ? `“${c.loi}”` : '(Cảnh chưa có câu LỜI)';
@@ -1381,7 +1445,10 @@ function parseAndDraw() {
   $('warns').innerHTML = (kb.bao || []).map(w => `<div class="warn">${esc(w)}</div>`).join('');
   $('seek').max = Math.max(1, TL.T);
   if (CUR_T > TL.T) CUR_T = 0;
-  $('sceneBtns').innerHTML = TL.canh.map((c, i) => `<button onclick="jumpScene(${i})" id="sc-${i}">${i + 1}. ${esc(c.kieu.replace('_', ' '))}</button>`).join('');
+  $('sceneBtns').innerHTML = TL.canh.map((c, i) => {
+    const modeTag = (c.kieu === 'tranh' && c.items && c.items.mode) ? `·${c.items.mode.replace('_', ' ')}` : '';
+    return `<button onclick="jumpScene(${i})" id="sc-${i}">${i + 1}. ${esc(c.kieu.replace(/_/g, ' ') + modeTag)}</button>`;
+  }).join('');
   for (const id of Object.keys(kb.anh || {})) {
     if (SAVED_FILES.has(id) && !IMG_OBJ[id]) loadImgObj(id, `/gc/anh/${SAVED_FILES.get(id)}`);
   }
@@ -1623,7 +1690,17 @@ async function startRender() {
 
     const r = await api('/api/gc/tao', {
       method: 'POST',
-      body: JSON.stringify({ script, khung: $('khung').value, phong_cach: STYLE, giong: $('giong').value, nhac: $('nhac').value, nhac_vol: 28, phude: $('phude').checked })
+      body: JSON.stringify({
+        script,
+        khung: $('khung').value,
+        phong_cach: STYLE,
+        giong: $('giong').value,
+        mastering: $('mastering') ? $('mastering').value : 'storytelling',
+        speed: $('speed') ? Number($('speed').value) || 1.0 : 1.0,
+        nhac: $('nhac').value,
+        nhac_vol: 28,
+        phude: $('phude').checked,
+      }),
     });
     localStorage.setItem('gc_job', r.id);
     watchJob(r.id);

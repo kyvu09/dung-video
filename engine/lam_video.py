@@ -56,6 +56,9 @@ def log(*a):
 _PA = None
 
 
+_PROTECT_TAG = re.compile(r'(<en>.*?</en>|\[(?:cười|cuoi|chuckle|thở dài|tho dai|sigh|hắng giọng|hang giong|clear throat)\]|<\|emotion_\d+\|>)', re.I | re.S)
+
+
 def phat_am():
     global _PA
     if _PA is None:
@@ -63,25 +66,53 @@ def phat_am():
             d = json.load(open(os.path.join(HERE, 'phat_am.json'), encoding='utf-8'))
         except Exception:
             d = {}
-        mp = {str(k).strip().lower(): str(v).strip() for k, v in d.items() if str(k).strip() and str(v).strip()}
-        keys = sorted(mp, key=len, reverse=True)
-        rx = re.compile(r'(?<![\w])(' + '|'.join(re.escape(k) for k in keys) + r')(?![\w])', re.I) if keys else None
-        _PA = (rx, mp)
+        mp_cs, mp_ci = {}, {}
+        for k, v in (d.items() if isinstance(d, dict) else []):
+            if not isinstance(k, str) or not isinstance(v, str) or k.startswith('_'):
+                continue
+            ks, vs = k.strip(), v.strip()
+            if not ks or not vs:
+                continue
+            if ks.isupper() and len(ks) <= 4:
+                mp_cs[ks] = vs
+            else:
+                mp_ci[ks.lower()] = vs
+        bd_l, bd_r = r'(?<![\w\u00C0-\u1EF9])', r'(?![\w\u00C0-\u1EF9])'
+        rx_cs = re.compile(bd_l + '(' + '|'.join(re.escape(k) for k in sorted(mp_cs, key=len, reverse=True)) + ')' + bd_r) if mp_cs else None
+        rx_ci = re.compile(bd_l + '(' + '|'.join(re.escape(k) for k in sorted(mp_ci, key=len, reverse=True)) + ')' + bd_r, re.I) if mp_ci else None
+        _PA = (rx_cs, mp_cs, rx_ci, mp_ci)
     return _PA
 
 
 def clean_say(text):
-    """Chuẩn hoá lời đọc cho giọng máy (chữ trên bảng giữ nguyên)."""
-    rx, mp = phat_am()
-    if rx:
-        text = rx.sub(lambda m: mp.get(m.group(1).lower(), m.group(1)), text)
-    t = re.sub(r'\b(\d{1,2})/(\d{1,2})/(\d{4})\b', r'ngày \1 tháng \2 năm \3', text)
+    """Chuẩn hoá lời đọc song ngữ cho VieNeu-TTS (bảo vệ thẻ <en>...</en>, chữ trên bảng giữ nguyên)."""
+    rx_cs, mp_cs, rx_ci, mp_ci = phat_am()
+    saved = []
+    def _prot(s):
+        return _PROTECT_TAG.sub(lambda m: (saved.append(m.group(0)) or f'\uE000T{len(saved)-1}\uE001'), s)
+    def _rest(s):
+        for i, tok in enumerate(saved):
+            s = s.replace(f'\uE000T{i}\uE001', tok)
+        return s
+
+    t = _prot(str(text or ''))
+    if rx_ci:
+        multi = {k: v for k, v in mp_ci.items() if ' ' in k}
+        if multi:
+            rx_m = re.compile(r'(?<![\w\u00C0-\u1EF9])(' + '|'.join(re.escape(k) for k in sorted(multi, key=len, reverse=True)) + r')(?![\w\u00C0-\u1EF9])', re.I)
+            t = _prot(_rest(rx_m.sub(lambda m: multi.get(m.group(1).lower(), m.group(1)), t)))
+    if rx_cs:
+        t = _prot(_rest(rx_cs.sub(lambda m: mp_cs.get(m.group(1), m.group(1)), t)))
+    if rx_ci:
+        t = _prot(_rest(rx_ci.sub(lambda m: mp_ci.get(m.group(1).lower(), m.group(1)), t)))
+    t = re.sub(r'\b(\d{1,2})/(\d{1,2})/(\d{4})\b', r'ngày \1 tháng \2 năm \3', t)
     t = re.sub(r'\b(\d{1,2})/(\d{4})\b', r'tháng \1 năm \2', t)
     t = re.sub(r'(\d)\s*[–-]\s*(\d)', r'\1 đến \2', t)
     t = re.sub(r'(\d)\s*%', r'\1 phần trăm', t)
     t = t.replace('…', ', ').replace('...', ', ').replace('–', ', ').replace('&', ' và ').replace('*', '')
     t = t.replace('→', ' sang ').replace('=', ' là ').replace('+', ' cộng ')
     t = re.sub(r'[\[\]{}<>#|_~^@]', ' ', t)
+    t = _rest(t)
     t = re.sub(r'\s*,\s*,+', ', ', t)
     return re.sub(r'\s+', ' ', t).strip()
 

@@ -1,0 +1,6 @@
+# Optional authentic Vietnamese local TTS + Whisper QA (same stack as web GitHub Actions)
+# Install with: pip install -r requirements-vieneu.txt --extra-index-url https://download.pytorch.org/whl/cpu
+vieneu==3.8.7
+tokenizers==0.22.2
+huggingface-hub==1.33.0
+faster-whisper>=1.0.0

@@ -8,6 +8,8 @@ import AM_PAGE from './anime.html';
 import GC_PAGE from './giay_co.html';
 import SUA_CANH from './sua_canh.html';     // bảng sửa từng cảnh
 import CHUNG from './chung.html';           // thanh chuyển phần mềm, lưu vào Ảnh, xem phim trong trang: dùng chung cho mọi trang
+import TAO_ANH from './tao_anh.html';
+import { taoAnhGemini } from './tao_anh_api.js';
 
 const WF = 'render.yml';
 const KC_WF = 'ke-chuyen.yml';        // phim người que (kênh Chuyện du học)
@@ -397,6 +399,9 @@ export default {
     if (p === '/giay-co' || p === '/giay-co/') {
       return trang(GC_PAGE);
     }
+    if (p === '/tao-anh' || p === '/tao-anh/') {
+      return trang(TAO_ANH);
+    }
     // ---------- biểu tượng ứng dụng (thêm vào màn hình chính) ----------
     if (p === '/apple-touch-icon.png' || p === '/apple-touch-icon-precomposed.png' || p === '/icon-180.png' || p === '/icon-512.png' || p === '/favicon.ico') {
       const r = await rawFile(env, `engine/assets/app_icon_${p === '/icon-512.png' ? 512 : 180}.png`);
@@ -420,6 +425,11 @@ export default {
       return new Response('Không tìm thấy', { status: 404 });
     }
     try {
+      if (p === '/api/tao-anh/trang-thai' && req.method === 'GET') return json({ configured: !!env.GEMINI_API_KEY });
+      if (p === '/api/tao-anh' && req.method === 'POST') {
+        const result = await taoAnhGemini(env, await req.json().catch(() => ({})));
+        return result.error ? err(result.error, result.status) : json(result);
+      }
       // ---------- PHIM HAY ----------
       if (p === '/api/ph/catalog') {
         const { base, list, voices } = await phCatalog(env);
@@ -1133,34 +1143,50 @@ TRẢ VỀ DUY NHẤT 4 MỤC TRÊN (bắt đầu ngay bằng dòng "BÀI YOUTUB
           : `LUẬT HÌNH ẢNH MÀU NƯỚC SÁNG ẤM:
 - Mọi mã @tranh_... (tranh màu nước toàn cảnh) và @ma_... (đồ vật vẽ tay đơn lập) phải bám sát tình huống thực tế của câu LỜI, tránh ẩn dụ quá xa rời nội dung. Khai báo từng dòng dạng "ẢNH: @ma = mô tả tiếng Anh..." ở đầu kịch bản (KHÔNG đặt mô tả trong ngoặc kép).`;
 
-        const styleSpec = `HỆ THỐNG 9 HÌNH THÁI SÁNG TẠO (100% NỀN GIẤY SÁNG ẤM — TUYỆT ĐỐI KHÔNG DÙNG NỀN ĐEN / ĐẢO CỰC):
-1) tranh (${isRealistic ? 'Ảnh chụp đời thực cắt dán VOX / khung phóng sự — DÙNG CHO 35–45% SỐ CẢNH KỂ CHUYỆN ĐẮT GIÁ!' : 'Tranh màu nước toàn khung hòa nền giấy — DÙNG CHO 35–45% SỐ CẢNH KỂ CHUYỆN!'}):
-   Cú pháp HIỆN: @tranh_<ten_khong_dau> | <câu chữ ngắn 4–10 từ có *từ nhấn* / ==highlight==>
-2) lồng chữ (Chữ khổng lồ lồng vật thể thật trực tiếp giữa câu kiểu VOX motion graphic):
+        const minVariety = len >= 240 ? '11–14' : (len >= 150 ? '9–12' : '7–10');
+        const styleSpec = `HỆ THỐNG 15 HÌNH THÁI SÁNG TẠO + 4 KIỂU BIẾN HÓA KHUNG TRANH (100% NỀN GIẤY SÁNG ẤM — TUYỆT ĐỐI KHÔNG DÙNG NỀN ĐEN / ĐẢO CỰC):
+1) tranh (Tự xoay vòng 4 kiểu khung — hoặc gọi đích danh: "tranh cắt dán", "tranh chia đôi", "tranh cận cảnh", "tranh xếp chồng"! DÙNG CHO 30–40% SỐ CẢNH KỂ CHUYỆN):
+   • Cắt dán washi / Chia đôi 55-45: HIỆN: @tranh_<ten_khong_dau> | <câu chữ ngắn 4–10 từ có *từ nhấn* / ==highlight==>
+   • Cận cảnh + khoanh đỏ chỉ mũi tên chú thích: HIỆN: @tranh_<ten> | <Câu chính> | <Chú thích ngắn chỉ vào chi tiết>
+   • Xếp chồng 2–3 ảnh Polaroid bật lần lượt theo câu nói: HIỆN: @tranh_1 : Nhãn 1 + @tranh_2 : Nhãn 2 + @tranh_3 : Nhãn 3 | <Câu chốt>
+2) chương (Mở chương toàn màn hình 4 bảng màu giấy xoay vòng — dùng chia nhịp mỗi 50–70 giây ở video dài 2–5 phút):
+   HIỆN: 01 | *Tên Chương* | <1 dòng phụ đề gợi tò mò>
+3) báo chí (Trích đoạn bài báo / nghiên cứu dán băng dính + quét bút dạ vàng trực tiếp):
+   HIỆN: <NGUỒN · NĂM> | <Tiêu đề bài báo> | <Trích đoạn đắt giá có ==cụm highlight==>
+4) bảng ghim (Bảng ghim 2–4 ảnh/thẻ nối sợi chỉ đỏ động kiểu điều tra VOX):
+   HIỆN: @tranh_1 : <Mảnh 1> | @tranh_2 : <Mảnh 2> | @tranh_3 : <Mảnh *chốt*>
+5) trích dẫn (Chân dung nhân vật + dấu ngoặc kép lớn + câu nói đắt giá):
+   HIỆN: @tranh_nhan_vat | <Câu nói lớn có *từ nhấn* và ==highlight==> | <Tên Nhân Vật · Chức danh>
+6) dòng thời gian (Camera trượt ngang mượt qua 2–5 mốc lịch sử):
+   HIỆN: <Mốc 1> : <Sự kiện *1*> | <Mốc 2> : <Sự kiện 2> | <Mốc 3> : <Sự kiện ==3==>
+7) bộ đếm (Số chạy lớn 0 → X HOẶC thanh so sánh ngang dùng dấu ;):
+   HIỆN: 100 tỷ | <Câu chính có ==highlight==> | <Phụ đề ngắn>
+   (Hoặc thanh so sánh: HIỆN: Mục A : 10000 năm ; Mục B : 200 giây | <Tiêu đề so sánh *tốc độ*>)
+8) lồng chữ (Chữ khổng lồ lồng vật thể thật trực tiếp giữa câu kiểu VOX motion graphic):
    HIỆN: ĐỪNG [@dien_thoai_sang] *LƯỚT MÃI* | HÃY [@cuon_so_mo] ==BẮT ĐẦU==
-3) gạch sửa (Cú twist / phản biện mạnh — tự động bật Silence Drop ngắt nhạc 2 giây! Gạch xoẹt đỏ câu sai → viết sửa tay phía dưới):
+9) gạch sửa (Cú twist / phản biện mạnh — tự động bật Silence Drop ngắt nhạc 2 giây! Gạch xoẹt đỏ câu sai → viết sửa tay phía dưới):
    HIỆN: <Quan niệm cũ sai> | <Sự thật sắc bén có *từ nhấn* & ==highlight==>
-   (Có thể thêm 1 đồ vật ở vế 3: ... | @ma_vat)
-4) đường cong (Đồ thị vẽ tay sống kiểu VOX có đường kỳ vọng nét đứt + chấm phát sáng):
-   HIỆN: <thung_lung|tang|song|giam|cat_nhau> | <Trục X> -> <Trục Y> | <Điểm ngoặt> -> <Điểm *bứt phá*>
-5) cân nghiêng (Cân bập bênh cơ học động nghiêng theo bên thắng — thay cho bảng so sánh cứng):
-   HIỆN: @vat_nhe : <Bên nhẹ/ảo tưởng> | @vat_nang : <Bên nặng/*thực tế*>
-6) tầng ẩn (Mặt cắt mặt nước gợn sóng: 10% bề nổi trên nước / 90% tầng sâu dưới nước):
-   HIỆN: @vat_noi : <Bề nổi *10%*> | <Tầng ẩn 1> ; <Tầng ẩn 2> ; <Tầng ẩn 3 ==đắt giá==>
-7) hành trình (Con đường nét đứt chữ S có camera bay bám dọc 3–4 cột mốc):
-   HIỆN: @vat_1 : <Chặng 1> | @vat_2 : <Chặng 2> | @vat_3 : <Chặng *đích*>
-8) truyện tranh (2–4 mảnh ảnh dán băng dính washi bật nối tiếp kiểu tạp chí):
-   HIỆN: @vat_1 : <Ý 1> | @vat_2 : <Ý 2> | @vat_3 : <Ý *chốt*>
-9) tỉ lệ (Vòng tròn đếm số chạy sống 0% -> X%):
-   HIỆN: 85% | <Câu chốt có *từ nhấn* và ==highlight==> | <Chú thích ngắn>
+10) đường cong (Đồ thị vẽ tay sống kiểu VOX có đường kỳ vọng nét đứt + chấm phát sáng):
+    HIỆN: <thung_lung|tang|song|giam|cat_nhau> | <Trục X> -> <Trục Y> | <Điểm ngoặt> -> <Điểm *bứt phá*>
+11) cân nghiêng (Cân bập bênh cơ học động nghiêng theo bên thắng):
+    HIỆN: @vat_nhe : <Bên nhẹ/ảo tưởng> | @vat_nang : <Bên nặng/*thực tế*>
+12) tầng ẩn (Mặt cắt mặt nước gợn sóng: 10% bề nổi trên nước / 90% tầng sâu dưới nước):
+    HIỆN: @vat_noi : <Bề nổi *10%*> | <Tầng ẩn 1> ; <Tầng ẩn 2> ; <Tầng ẩn 3 ==đắt giá==>
+13) hành trình (Con đường nét đứt chữ S có camera bay bám dọc 3–4 cột mốc):
+    HIỆN: @vat_1 : <Chặng 1> | @vat_2 : <Chặng 2> | @vat_3 : <Chặng *đích*>
+14) truyện tranh (2–4 mảnh ảnh dán băng dính washi bật nối tiếp kiểu tạp chí):
+    HIỆN: @vat_1 : <Ý 1> | @vat_2 : <Ý 2> | @vat_3 : <Ý *chốt*>
+15) tỉ lệ (Vòng tròn đếm số chạy sống 0% -> X%):
+    HIỆN: 85% | <Câu chốt có *từ nhấn* và ==highlight==> | <Chú thích ngắn>
 (Ngoài ra có thể dùng "tiêu đề" 1 lần đầu video và "đơn" tối đa 1–2 lần, KHÔNG lạm dụng!)
 
 ${visualRule}
 
-LUẬT CHỐNG LẶP CỨNG & ĐỊNH DẠNG SẠCH (BẮT BUỘC TUÂN THỦ):
+LUẬT CHỐNG LẶP CỨNG, PHÁT ÂM SONG NGỮ & ĐỊNH DẠNG SẠCH (BẮT BUỘC TUÂN THỦ):
 - TUYỆT ĐỐI KHÔNG lặp lại cùng 1 kiểu cảnh trong 3 cảnh liên tiếp!
-- Cả video phải dùng ÍT NHẤT 6–8 kiểu hình thái KHÁC NHAU trong danh sách 9 kiểu trên (ưu tiên có 4–6 cảnh "tranh" đời thực + ít nhất 1 cảnh "gạch sửa" + "lồng chữ" + "đường cong" + "cân nghiêng"/"tầng ẩn"/"hành trình"/"truyện tranh"/"tỉ lệ").
+- Cả video phải dùng ÍT NHẤT ${minVariety} kiểu hình thái KHÁC NHAU trong danh sách 15 kiểu trên (kết hợp linh hoạt 4 kiểu khung "tranh" + các hình thái phóng sự mới: "chương", "báo chí", "bảng ghim", "trích dẫn", "dòng thời gian", "bộ đếm" cùng các hình thái sổ tay).
 - Phá nhịp điệu: xen kẽ 3–4 cảnh CỰC NGẮN (4–9 tiếng, ~1.5–2 giây) với các cảnh giải thích sâu 16–24 tiếng (~4–5 giây).
+- Phát âm song ngữ (VieNeu 48kHz): trong LỜI giữ nguyên chính tả tiếng Anh tự nhiên (Albert Einstein, Big Bang, telomere, robot, podcast) — KHÔNG tự phiên âm sang tiếng Việt; từ viết tắt khó có thể bọc <en>U A P</en> hoặc <en>The Diary Of A C E O</en>.
 - TUYỆT ĐỐI KHÔNG dùng dấu ** in đậm quanh TÊN:, KHUNG:, PHONG CÁCH:, GIỌNG:, NHẠC:, PHỤ ĐỀ:, ẢNH:, CẢNH:, LỜI:, HIỆN:, BÀI YOUTUBE:, BÀI TIKTOK:, BÀI FACEBOOK:, BÌNH LUẬN GHIM: và KHÔNG đặt mô tả ảnh trong dấu ngoặc kép.
 - Chỉ bọc 1–2 từ đắt giá trong *...* (tô đỏ + phóng to + vật lý chữ) và 1 cụm ngắn trong ==...== (bút highlight vàng).`;
 
@@ -1216,7 +1242,7 @@ TRẢ VỀ DUY NHẤT TOÀN BỘ KỊCH BẢN KÈM 4 MỤC BÀI ĐĂNG Ở CUỐ
           if (!m) return null;
           try { const o = JSON.parse(m[0]); return o && o.id && (o.mo_ta_en || o.da_co) ? o : null; } catch { return null; }
         };
-        const isSceneMode = kieu === 'tranh';
+        const isSceneMode = ['tranh', 'bang_ghim', 'trich_dan', 'bao_chi'].includes(kieu);
         const rule = isSceneMode
           ? (isRealistic
             ? `Đây là cảnh ẢNH ĐỜI THỰC ("tranh"): BẮT BUỘC sáng tạo 1 mã mới bắt đầu bằng "tranh_" (VD: tranh_ban_lam_viec_dem), đặt da_co=false, mo_ta_en mô tả 1 bức ảnh chụp chân thực 16–24 từ về đúng tình huống đời thực trong câu LỜI (KHÔNG ẩn dụ sáo rỗng như hải đăng/bánh răng/bàn cờ).`
@@ -1293,6 +1319,8 @@ Nếu thấy mọi cảnh đã ổn hết, trả về [].`;
           khung: ['ngang', 'doc', 'ca_hai'].includes(d.khung) ? d.khung : 'ngang',
           phong_cach: ['vox', 'chan_that', 'mau_nuoc'].includes(d.phong_cach) ? d.phong_cach : 'vox',
           giong: String(d.giong || 'Hải Đăng').slice(0, 40),
+          mastering: ['storytelling', 'natural', 'short_punchy', 'raw', 'none'].includes(d.mastering) ? d.mastering : 'storytelling',
+          speed: Math.max(0.75, Math.min(1.35, Number(d.speed) || 1.0)),
           nhac: String(d.nhac || 'nhe_nhang').replace(/[^a-z0-9_]/g, '').slice(0, 40),
           nhac_vol: Math.max(0, Math.min(100, Number(d.nhac_vol ?? 28) || 0)),
           phude: !!d.phude,

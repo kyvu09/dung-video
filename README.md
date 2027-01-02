@@ -104,6 +104,14 @@ Bản này đang mang tên Du Học Hải Dương và Bùi Văn Bắc. Trước 
 
 ## Cách dùng
 
+### Tạo ảnh trong xưởng
+
+Mở **Tạo ảnh** trên thanh chuyển phần mềm, nhập mô tả, chọn tỷ lệ và bấm **Tạo ảnh**. Có thể thêm một ảnh mẫu PNG, JPG hoặc WebP tối đa 4 MB. Ảnh kết quả có thể tải về hoặc lưu làm nền trong **Kể chuyện**. Khi lưu nền, ảnh được cắt giữa theo tỷ lệ 16:9 và ghi vào kho trên GitHub.
+
+Tính năng dùng Cloudflare Workers AI với mô hình `@cf/black-forest-labs/flux-2-klein-4b` qua binding `AI` đã khai báo trong `web/wrangler.toml`. Không cần khóa Gemini. Workers AI có hạn mức miễn phí 10.000 Neuron mỗi ngày dùng chung cho tài khoản. Khi vượt hạn mức, gói miễn phí sẽ báo lỗi. Gói trả phí có thể phát sinh phí vượt hạn mức.
+
+Trang này không sử dụng tiện ích trình duyệt của `testCallFlow`. Sau khi triển khai Worker, mở **Tạo ảnh** để thử.
+
 1. **Lấy câu lệnh.** Chọn loại phim, bấm chép câu lệnh, dán vào ChatGPT, Gemini hoặc Claude. AI viết ra kịch bản đúng dạng phần mềm đọc được.
 2. **Dán kịch bản.** Phần mềm báo ngay chỗ nào nó chưa vẽ được.
 3. **Xem thử rồi dựng.** Phim ngắn thường mất khoảng 3 đến 8 phút. Tắt trang máy vẫn chạy tiếp.
